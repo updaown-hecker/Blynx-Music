@@ -43,6 +43,7 @@ internal object AndroidCloudBackup {
     private data class Device(val token: String, val revision: Long, val digest: String?)
     private data class Meta(val revision: Long, val savedAt: Long?)
     private data class Reply(val code: Int, val document: JsonObject?, val revision: Long?)
+    private class BackupDeferred : Exception()
     private class SnapshotState {
         private val settings = AppSettings.state.value
         private val library = LibraryStore.backupIdentity()
@@ -68,7 +69,12 @@ internal object AndroidCloudBackup {
 
     fun hasConnection(context: Context): Boolean = file(context).baseFile.exists()
 
-    suspend fun check(context: Context, allowUpload: Boolean = false): Boolean = operation {
+    suspend fun check(
+        context: Context,
+        allowUpload: Boolean = false,
+        continueWhile: () -> Boolean = { true },
+    ): Boolean = operation {
+        if (!continueWhile()) throw BackupDeferred()
         val device = read(context)
         if (device == null) {
             status.value = Status()
@@ -76,7 +82,7 @@ internal object AndroidCloudBackup {
         }
         val remote = meta(device) ?: return@operation true
         if (remote.revision == 0L || remote.revision == device.revision) {
-            if (allowUpload) upload(context, device, remote, skipUnchanged = true)
+            if (allowUpload) upload(context, device, remote, skipUnchanged = true, continueWhile = continueWhile)
             else status.value = Status(true, savedAt = remote.savedAt)
         } else {
             status.value = Status(true, savedAt = remote.savedAt, detail = "Restore this backup or choose to replace it with this device's data.")
@@ -124,6 +130,8 @@ internal object AndroidCloudBackup {
             withContext(Dispatchers.IO) { block() }
         } catch (cancelled: CancellationException) {
             throw cancelled
+        } catch (_: BackupDeferred) {
+            null
         } catch (_: Exception) {
             status.value = status.value.copy(detail = "Cloud backup is temporarily unavailable. Your data is still on this device.")
             null
@@ -142,14 +150,22 @@ internal object AndroidCloudBackup {
         return Meta(doc.getValue("revision").jsonPrimitive.long, doc["savedAt"]?.jsonPrimitive?.longOrNull)
     }
 
-    private fun upload(context: Context, device: Device, remote: Meta, skipUnchanged: Boolean) {
+    private fun upload(
+        context: Context,
+        device: Device,
+        remote: Meta,
+        skipUnchanged: Boolean,
+        continueWhile: () -> Boolean = { true },
+    ) {
+        if (!continueWhile()) throw BackupDeferred()
         val previous = lastCheckedSnapshot
         if (skipUnchanged && remote.revision > 0 && previous?.first == device && previous.second.isCurrent()) {
             status.value = Status(true, savedAt = remote.savedAt)
             return
         }
         val state = SnapshotState()
-        val document = snapshot()
+        val document = snapshot(continueWhile)
+        if (!continueWhile()) throw BackupDeferred()
         val digest = sha(document.toString())
         if (skipUnchanged && remote.revision > 0 && digest == device.digest) {
             lastCheckedSnapshot = device to state
@@ -160,7 +176,8 @@ internal object AndroidCloudBackup {
             put("revision", remote.revision)
             put("document", document)
         }
-        val response = request(device, "PUT", document = payload)
+        // Once the request starts, finish recording the returned revision even if the app opens.
+        val response = request(device, "PUT", document = payload, continueWhile = continueWhile)
         when (response.code) {
             200 -> {
                 val saved = requireNotNull(response.document)
@@ -175,11 +192,14 @@ internal object AndroidCloudBackup {
         }
     }
 
-    private fun snapshot(): JsonObject = buildJsonObject {
+    private fun snapshot(continueWhile: () -> Boolean = { true }): JsonObject = buildJsonObject {
         put("app", "Blynx Music")
         put("version", 1)
+        if (!continueWhile()) throw BackupDeferred()
         put("settings", AppSettings.exportJson())
+        if (!continueWhile()) throw BackupDeferred()
         put("library", LibraryStore.exportJson())
+        if (!continueWhile()) throw BackupDeferred()
         put("history", History.exportJson())
     }
 
@@ -189,7 +209,13 @@ internal object AndroidCloudBackup {
         AppSettings.importJson(doc.getValue("settings"))
     }
 
-    private fun request(device: Device, method: String, path: String = "", document: JsonObject? = null): Reply {
+    private fun request(
+        device: Device,
+        method: String,
+        path: String = "",
+        document: JsonObject? = null,
+        continueWhile: () -> Boolean = { true },
+    ): Reply {
         val connection = URL(API + path).openConnection() as HttpURLConnection
         try {
             connection.requestMethod = method
@@ -200,6 +226,7 @@ internal object AndroidCloudBackup {
             connection.setRequestProperty("Accept", "application/json")
             if (document != null) {
                 val payload = document.toString().encodeToByteArray()
+                if (!continueWhile()) throw BackupDeferred()
                 if (payload.size > MAX_BYTES) return Reply(413, null, null)
                 connection.doOutput = true
                 connection.setFixedLengthStreamingMode(payload.size)

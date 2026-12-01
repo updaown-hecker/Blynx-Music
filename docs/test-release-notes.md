@@ -1,3 +1,7 @@
+## Android 1.2.10
+
+- Reopening the app no longer makes the interface calculate Home recommendations while it is drawing. Automatic backups defer unfinished exports when you return to the app.
+
 ## Android 1.2.9
 
 - Automatic cloud backups run after you leave the app and periodically when Android allows background work.

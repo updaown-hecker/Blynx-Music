@@ -101,6 +101,8 @@ import com.opentune.ui.rememberLoader
 import com.opentune.ui.toSong
 import com.opentune.ui.type
 import com.opentune.ui.cardMenu
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
@@ -161,25 +163,36 @@ fun HomeScreen(
             refreshHome()
         }
     }
-    val recents = remember(records, hideExplicit) { ContentFilter.songs(History.recents(records, 100), hideExplicit) }
+    var recents by remember(hideExplicit) { mutableStateOf(emptyList<Song>()) }
+    LaunchedEffect(records, hideExplicit) {
+        recents = withContext(Dispatchers.Default) { ContentFilter.songs(History.recents(records, 100), hideExplicit) }
+    }
     // Not saved with the page: a page opened from inside it (an artist, from a
     // song's menu) is left with one back press, not one that brings the list up again.
     var historyOpen by remember { mutableStateOf(false) }
-    val first = (state as? UiState.Success<List<HomeShelf>>)?.data?.let { hidden.shelves(ContentFilter.shelves(it, hideExplicit)) }.orEmpty()
-    val allShelves = first + more
-    val feed = remember(first, more) {
+    val first = remember(state, hideExplicit, hidden) {
+        (state as? UiState.Success<List<HomeShelf>>)?.data?.let { hidden.shelves(ContentFilter.shelves(it, hideExplicit)) }.orEmpty()
+    }
+    val allShelves = remember(first, more) { first + more }
+    val feed = remember(first, allShelves) {
         val firstPage = arrangeHomeShelves(first)
-        arrangeHomeShelves(allShelves).copy(quickPicks = firstPage.quickPicks ?: arrangeHomeShelves(allShelves).quickPicks)
+        val combined = arrangeHomeShelves(allShelves)
+        combined.copy(quickPicks = firstPage.quickPicks ?: combined.quickPicks)
     }
     // YouTube Music's own Speed dial when it sends one (signed in), else the songs
     // played most on this phone, with what's hidden or filtered left out.
     val collectionPlays by com.opentune.data.history.ListenedCollections.plays.collectAsState()
-    val localDial = remember(records, collectionPlays, hidden, hideExplicit) {
-        val picks = com.opentune.data.history.SpeedDial.fromHistory(records, collections = collectionPlays)
-        hidden.shelves(ContentFilter.shelves(listOf(HomeShelf(com.opentune.data.history.SpeedDial.TITLE, picks)), hideExplicit))
-            .firstOrNull()?.items.orEmpty()
+    var localDial by remember(hidden, hideExplicit) { mutableStateOf(emptyList<ShelfItem>()) }
+    LaunchedEffect(records, collectionPlays, hidden, hideExplicit) {
+        localDial = withContext(Dispatchers.Default) {
+            val picks = com.opentune.data.history.SpeedDial.fromHistory(records, collections = collectionPlays)
+            hidden.shelves(ContentFilter.shelves(listOf(HomeShelf(com.opentune.data.history.SpeedDial.TITLE, picks)), hideExplicit))
+                .firstOrNull()?.items.orEmpty()
+        }
     }
-    val speedDial = com.opentune.data.history.SpeedDial.personalized(localDial, feed.speedDial?.items.orEmpty())
+    val speedDial = remember(localDial, feed.speedDial) {
+        com.opentune.data.history.SpeedDial.personalized(localDial, feed.speedDial?.items.orEmpty())
+    }
     androidx.compose.runtime.SideEffect { SpeedDialItems.items = speedDial }
     // With little history, mixes from the followed artists fill in (see HomeSeed);
     // what the user hid stays out of both.
@@ -188,8 +201,12 @@ fun HomeScreen(
         seedsAll.filterNot { hidden.hidesArtist(it.name, it.browseId) }
             .map { it.copy(top = hidden.songs(it.top), radio = hidden.songs(it.radio)) }
     }
-    val mixes = remember(records, seeds, hidden) {
-        com.opentune.data.reco.HomeSeed.mixes(com.opentune.data.history.DailyMixes.build(records, hidden = hidden), seeds, records.size)
+    var dailyMixes by remember(hidden) { mutableStateOf(emptyList<com.opentune.data.history.DailyMixes.Mix>()) }
+    LaunchedEffect(records, hidden) {
+        dailyMixes = withContext(Dispatchers.Default) { com.opentune.data.history.DailyMixes.build(records, hidden = hidden) }
+    }
+    val mixes = remember(dailyMixes, seeds, records.size) {
+        com.opentune.data.reco.HomeSeed.mixes(dailyMixes, seeds, records.size)
     }
     // One mix for each genre played most, from the artists' genres as they're learnt; the most
     // played artists are looked up first, a few at a time, and kept.
@@ -199,7 +216,7 @@ fun HomeScreen(
     // turns up that has no mix yet.
     val savedGenreMixes by com.opentune.data.history.MixSnapshots.mixes(com.opentune.data.history.MixSnapshots.GENRES).collectAsState()
     LaunchedEffect(records.size / 10, artistGenres.size) {
-        val built = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+        val built = withContext(Dispatchers.Default) {
             com.opentune.data.history.GenreMixes.build(records, { artistGenres[com.opentune.data.metadata.ArtistGenres.key(it)] }, hidden = hidden)
         }
         val key = com.opentune.data.history.MixSnapshots.GENRES
@@ -214,10 +231,12 @@ fun HomeScreen(
     // The artists picked at the welcome count too, so a new install has genres from the start.
     val followed by com.opentune.data.releases.NewReleases.followed.collectAsState()
     LaunchedEffect(records.size / 25, hidden, followed.size) {
-        val top = hidden.records(records).groupBy { com.opentune.data.history.Wrapped.mainArtist(it.artist) }
-            .filterKeys { it.isNotBlank() }.toList().sortedByDescending { it.second.size }.take(GENRE_ARTISTS).map { it.first }
-        val picked = followed.sortedByDescending { it.followedAt }.map { it.name }.filterNot { hidden.hidesArtist(it) }
-        val ask = (top + picked).distinct()
+        val ask = withContext(Dispatchers.Default) {
+            val top = hidden.records(records).groupBy { com.opentune.data.history.Wrapped.mainArtist(it.artist) }
+                .filterKeys { it.isNotBlank() }.toList().sortedByDescending { it.second.size }.take(GENRE_ARTISTS).map { it.first }
+            val picked = followed.sortedByDescending { it.followedAt }.map { it.name }.filterNot { hidden.hidesArtist(it) }
+            (top + picked).distinct()
+        }
         if (ask.isNotEmpty()) com.opentune.data.metadata.ArtistGenres.learn(ask)
     }
     // The daylist, turning over with the part of the day: checked every few minutes, rebuilt
@@ -229,22 +248,29 @@ fun HomeScreen(
             daylistPart = com.opentune.data.history.Daylist.partAt(System.currentTimeMillis())
         }
     }
-    val daylist = remember(records, artistGenres, hidden, daylistPart) {
-        com.opentune.data.history.Daylist.build(records, { artistGenres[com.opentune.data.metadata.ArtistGenres.key(it)] }, hidden = hidden)
+    var renderedDaylist by remember(hidden) { mutableStateOf<com.opentune.data.history.DailyMixes.Mix?>(null) }
+    LaunchedEffect(records, artistGenres, hidden, daylistPart) {
+        renderedDaylist = withContext(Dispatchers.Default) {
+            com.opentune.data.history.Daylist.build(records, { artistGenres[com.opentune.data.metadata.ArtistGenres.key(it)] }, hidden = hidden)
+        }
     }
+    val daylist = renderedDaylist
     // Discover: songs not played yet from the radios of each genre's favourites, made once a day.
     // While history is short, the welcome's artists' top songs stand in as each genre's favourites.
     val discoverMixes by com.opentune.data.reco.GenreDiscover.mixes.collectAsState()
-    val discoverSeeds = remember(records, artistGenres, hidden, seeds) {
-        val genreOf = { a: String -> artistGenres[com.opentune.data.metadata.ArtistGenres.key(a)] }
-        val fromHistory = com.opentune.data.history.GenreMixes.favourites(records, genreOf, hidden)
-        if (com.opentune.data.reco.HomeSeed.isShort(records.size)) {
-            seeds.forEach { a ->
-                val g = genreOf(a.name) ?: return@forEach
-                fromHistory[g] = (fromHistory[g].orEmpty() + a.top).distinctBy { it.videoId }
+    var discoverSeeds by remember(hidden) { mutableStateOf(emptyMap<String, List<Song>>()) }
+    LaunchedEffect(records, artistGenres, hidden, seeds) {
+        discoverSeeds = withContext(Dispatchers.Default) {
+            val genreOf = { a: String -> artistGenres[com.opentune.data.metadata.ArtistGenres.key(a)] }
+            val fromHistory = com.opentune.data.history.GenreMixes.favourites(records, genreOf, hidden)
+            if (com.opentune.data.reco.HomeSeed.isShort(records.size)) {
+                seeds.forEach { a ->
+                    val g = genreOf(a.name) ?: return@forEach
+                    fromHistory[g] = (fromHistory[g].orEmpty() + a.top).distinctBy { it.videoId }
+                }
             }
+            fromHistory
         }
-        fromHistory
     }
     LaunchedEffect(discoverSeeds.keys.toList()) {
         if (discoverSeeds.isEmpty()) return@LaunchedEffect
@@ -258,7 +284,10 @@ fun HomeScreen(
     val discover = remember(discoverMixes, hidden) {
         discoverMixes.mapNotNull { m -> hidden.songs(m.songs).takeIf { it.size >= 6 }?.let { m.copy(songs = it) } }
     }
-    val badges = remember(records) { com.opentune.data.history.Streaks.badges(records) }
+    var badges by remember { mutableStateOf(emptyList<com.opentune.data.history.Streaks.Badge>()) }
+    LaunchedEffect(records) {
+        badges = withContext(Dispatchers.Default) { com.opentune.data.history.Streaks.badges(records) }
+    }
     val ui by AppSettings.ui.collectAsState()
     // Spotify's own mixes for the listener, when Spotify is connected (see SpotifySync).
     val spotifyConnected by com.opentune.ui.spotify.SpotifyConnection.connected.collectAsState()

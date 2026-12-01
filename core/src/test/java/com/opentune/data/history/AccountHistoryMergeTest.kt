@@ -21,4 +21,19 @@ class AccountHistoryMergeTest {
         // Merged once, a second read adds nothing.
         assertEquals(emptyList<PlayRecord>(), History.accountListens(here + added, sections, now))
     }
+
+    @Test fun deduplicationUsesTheSectionWindowAndIgnoresFuturePlays() {
+        val now = java.util.Calendar.getInstance().apply { set(java.util.Calendar.HOUR_OF_DAY, 20) }.timeInMillis
+        val day = 24 * 3_600_000L
+        val existing = listOf(
+            PlayRecord("future", "Future", "Artist", playedAt = now + day, listenedMs = 180_000),
+            PlayRecord("recent", "Recent", "Artist", playedAt = now - day, listenedMs = 180_000),
+            PlayRecord("old", "Old", "Artist", playedAt = now - 3 * day, listenedMs = 180_000),
+        )
+        val sections = listOf(
+            "Today" to listOf(song("future"), song("recent"), song("old"), song("old")),
+            "Yesterday" to listOf(song("future"), song("old")),
+        )
+        assertEquals(listOf("future", "old"), History.accountListens(existing, sections, now).map { it.videoId })
+    }
 }

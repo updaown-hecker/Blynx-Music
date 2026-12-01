@@ -125,6 +125,12 @@ object History {
         clock.set(java.util.Calendar.HOUR_OF_DAY, 0); clock.set(java.util.Calendar.MINUTE, 0)
         clock.set(java.util.Calendar.SECOND, 0); clock.set(java.util.Calendar.MILLISECOND, 0)
         val today = clock.timeInMillis
+        val latestBySong = HashMap<String, Long>()
+        for (record in existing) {
+            if (record.playedAt > now) continue
+            val latest = latestBySong[record.videoId]
+            if (latest == null || record.playedAt > latest) latestBySong[record.videoId] = record.playedAt
+        }
         val out = mutableListOf<PlayRecord>()
         for ((title, songs) in sections) {
             // The window the section covers, and where in it to place its songs.
@@ -136,12 +142,14 @@ object History {
             }
             val step = ((to - from) / (songs.size + 1)).coerceIn(1_000L, 10 * 60_000L)
             songs.forEachIndexed { i, song ->
-                val known = (existing + out).any { it.videoId == song.videoId && it.playedAt in from - day..now }
-                if (known) return@forEachIndexed
+                val latest = latestBySong[song.videoId]
+                if (latest != null && latest >= from - day) return@forEachIndexed
+                val playedAt = (to - (i + 1) * step).coerceAtLeast(from)
+                latestBySong[song.videoId] = playedAt
                 val length = song.durationText.durationMillis() ?: 180_000L
                 out += PlayRecord(
                     song.videoId, song.title, song.artist, song.thumbnailUrl, song.durationText, song.albumName,
-                    playedAt = (to - (i + 1) * step).coerceAtLeast(from), listenedMs = length,
+                    playedAt = playedAt, listenedMs = length,
                     explicit = song.isExplicit, artistId = song.artistId, fromAccount = true,
                 )
             }

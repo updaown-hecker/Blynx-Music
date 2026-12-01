@@ -1,0 +1,24 @@
+name: Export published Android download
+on:
+  push:
+    branches: [ops/export-android-1.2.10]
+permissions:
+  contents: read
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download and verify published packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p export
+          gh release download v1.2.10 --repo "$GITHUB_REPOSITORY" --dir export --pattern '*-arm64-v8a.apk' --pattern '*-universal.apk' --pattern 'SHA256SUMS.txt'
+          cd export
+          grep -E -- '-(arm64-v8a|universal)\.apk$' SHA256SUMS.txt | sha256sum -c --strict -
+      - uses: actions/upload-artifact@v4
+        with:
+          name: published-android-1.2.10
+          path: export/*
+          retention-days: 1
+          compression-level: 0

@@ -97,3 +97,12 @@ jobs:
           gh release create "v$VERSION" release/*.apk release/SHA256SUMS.txt release/SIGNING-CERTIFICATE.txt \
             --target "$GITHUB_SHA" --title "Blynx Music $VERSION" \
             --prerelease --notes-file docs/test-release-notes.md
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-website-packages
+          path: |
+            release/*-arm64-v8a.apk
+            release/*-universal.apk
+            release/SHA256SUMS.txt
+          retention-days: 3
+          compression-level: 0

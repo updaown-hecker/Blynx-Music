@@ -103,9 +103,18 @@ object MusicRepository {
      * time, so the app can open on it while the fresh one loads.
      */
     fun init(context: Context): List<HomeShelf>? {
-        val f = File(context.filesDir, "home.json")
-        homeFile = f
-        val text = runCatching { f.readText() }.getOrNull() ?: return null
+        configureHomeStorage(context)
+        return readSavedHome()
+    }
+
+    fun configureHomeStorage(context: Context) {
+        homeFile = File(context.filesDir, "home.json")
+    }
+
+    suspend fun savedHome(): List<HomeShelf>? = io { readSavedHome() }
+
+    private fun readSavedHome(): List<HomeShelf>? {
+        val text = runCatching { homeFile?.readText() }.getOrNull() ?: return null
         val saved = runCatching { json.decodeFromString(SavedHome.serializer(), text) }.getOrNull()
         // Copies saved before Home had more pages were a bare list.
             ?: runCatching { SavedHome(json.decodeFromString(ListSerializer(HomeShelf.serializer()), text)) }.getOrNull()
@@ -665,12 +674,26 @@ object MusicRepository {
         items.distinctBy { it.browseId }.filterNot { hide && it.explicit }
     }
 
+    private val libraryRefresh = kotlinx.coroutines.sync.Mutex()
+    private var librarySession: String? = null
+    private var libraryRefreshedAt = 0L
+
     /** The signed-in account's playlists on YouTube Music, without the "New playlist" tile. */
-    suspend fun libraryPlaylists(): List<ShelfItem> = io {
+    suspend fun libraryPlaylists(automatic: Boolean = false): List<ShelfItem> = io {
+        libraryRefresh.withLock {
+            val session = Innertube.cookie
+            val now = android.os.SystemClock.elapsedRealtime()
+            if (automatic && session != null && session == librarySession && now - libraryRefreshedAt < 15 * 60_000L) {
+                return@withLock com.opentune.data.library.LibraryCache.playlists.value
+            }
+            readLibraryPlaylists(session, warmCollections = !automatic)
+        }
+    }
+
+    private suspend fun readLibraryPlaylists(session: String?, warmCollections: Boolean): List<ShelfItem> {
         // Whose these are is the session that asked. The account's profile (and so its email, which names
         // the cache) can arrive while this is still running; asking again at the end for who owns the
         // cache finds the right one, and only a different session in between drops the result.
-        val session = Innertube.cookie
         // Every page of them: YouTube Music sends a library's playlists a page at a time, and
         // reading only the first left Show all short of the account's later playlists.
         val firstJson = Innertube.browse("FEmusic_liked_playlists")
@@ -706,14 +729,16 @@ object MusicRepository {
             if (items.isEmpty() && InnertubeParser.answeredSignedOut(firstJson)) throw LibrarySignedOut()
             if (items.isNotEmpty()) DebugLog.d("Library", "Found ${items.size} playlists in another layout")
         }
-        if (Innertube.cookie != session) return@io items
+        if (Innertube.cookie != session) return items
         val owner = com.opentune.data.library.LibraryCache.owner()
-        items.also {
-            com.opentune.data.library.LibraryCache.savePlaylists(it, owner)
-            // Fill saved playlists one at a time, without blocking the Library screen.
+        com.opentune.data.library.LibraryCache.savePlaylists(items, owner)
+        librarySession = session
+        libraryRefreshedAt = android.os.SystemClock.elapsedRealtime()
+        if (warmCollections) {
+            // Manual refresh also updates saved playlist contents one at a time.
             libraryWarmJob?.cancel()
             libraryWarmJob = scope.launch {
-                for (item in it) {
+                for (item in items) {
                     val id = item.browseId ?: continue
                     if (com.opentune.data.library.LibraryCache.owner() != owner) break
                     if (!com.opentune.data.library.LibraryCache.fresh(id, owner)) {
@@ -722,6 +747,7 @@ object MusicRepository {
                 }
             }
         }
+        return items
     }
 
     /**

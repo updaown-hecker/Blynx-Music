@@ -145,9 +145,9 @@ internal val SETTINGS_CATEGORIES = listOf(
     SettingsCategory(
         "about", "About", "Updates, source code and diagnostics", Icons.Rounded.Info,
         listOf(
+            "Developer" to listOf("Benjamin"),
             "Updates" to listOf("What's new", "Check for updates", "Check for updates automatically"),
             "Community" to listOf("Project support", "Star on GitHub", "Source code"),
-            "Developers" to listOf("justshivv", "aerluc"),
             "Help" to listOf("Show the welcome again", "Count this phone in usage numbers", "Export diagnostics"),
         ),
     ),

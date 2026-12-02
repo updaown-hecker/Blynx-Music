@@ -123,7 +123,9 @@ fun HomeScreen(
     val closedBanners by com.opentune.data.config.HomeDismissals.banners.collectAsState()
     val closedPlaylists by com.opentune.data.config.HomeDismissals.playlists.collectAsState()
     val playback by AppSettings.playback.collectAsState()
-    val loader = rememberLoader("home:${playback.recommender.name}") { MusicRepository.home() }
+    val loader = rememberLoader("home:${playback.recommender.name}", saved = MusicRepository::savedHome) {
+        MusicRepository.home()
+    }
     val state by loader.state.collectAsState()
     val refreshing by loader.refreshing.collectAsState()
     // New picks shown as soon as they're made, while the rest of the page reloads. They stay
@@ -149,7 +151,10 @@ fun HomeScreen(
     val hideExplicit = library.hideExplicit
     // What the user hid is taken off every song shelf and out of the mixes.
     val hidden by com.opentune.data.library.LibraryStore.hidden.collectAsState()
-    val more = remember(moreAll, hideExplicit, hidden) { hidden.shelves(ContentFilter.shelves(moreAll, hideExplicit)) }
+    var more by remember(hideExplicit, hidden) { mutableStateOf(emptyList<HomeShelf>()) }
+    LaunchedEffect(moreAll, hideExplicit, hidden) {
+        more = withContext(Dispatchers.Default) { hidden.shelves(ContentFilter.shelves(moreAll, hideExplicit)) }
+    }
     val records by History.records.collectAsState()
     val newestListen = records.firstOrNull()?.playedAt
     var shownListen by remember { mutableStateOf(newestListen) }

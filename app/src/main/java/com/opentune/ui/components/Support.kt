@@ -34,6 +34,8 @@ import java.util.concurrent.TimeUnit
 
 /** Ways to back the project: a star on GitHub, or money over UPI. */
 object Support {
+    // Re-enable after Blynx Music has its own support destination.
+    const val ENABLED = false
     val REPO: String get() = com.opentune.data.config.RemoteConfig.current.github
     const val UPI_ID = "whoosthis@axl"
     private const val PAYEE = "OpenTune"

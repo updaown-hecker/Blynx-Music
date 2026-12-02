@@ -15,8 +15,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.viewmodel.compose.viewModel
-import androidx.lifecycle.lifecycleScope
-import com.opentune.data.account.AccountStore
 import androidx.compose.animation.togetherWith
 import com.opentune.data.settings.AppSettings
 import com.opentune.data.settings.WelcomeState
@@ -100,14 +98,6 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         com.opentune.ui.components.GlassPerformance.watch(this)
-        com.opentune.data.history.AccountHistory.syncSoon()
-        // The process may have started in the background, offline (after an update, say).
-        AccountStore.ensureProfile()
-        lifecycleScope.launchWhenStarted {
-            com.opentune.data.addons.AddonRefresh.refresh()
-        }
-        // Playlist changes that couldn't reach YouTube Music last time try again.
-        if (com.opentune.data.library.PlaylistSync.pending.value.isNotEmpty()) com.opentune.data.library.PlaylistSync.flush()
     }
 
     override fun onNewIntent(intent: Intent) {

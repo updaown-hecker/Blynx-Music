@@ -1,3 +1,10 @@
+## Android 1.2.12
+
+- Account maintenance waits until after the first screen draws. Home restores its cache in the background.
+- Library computes listening stats and playlist rows off the UI thread. Opening Library refreshes the playlist index without downloading every playlist's contents.
+- Previously loaded tabs keep showing cached content during refresh. Page reloads cancel superseded fetches.
+- About credits Benjamin as the Blynx Music developer. Project support is disabled.
+
 ## Android 1.2.11
 
 - First release signed with the permanent Blynx Music key. Future releases signed with this key can install over this version.

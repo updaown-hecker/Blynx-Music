@@ -13,6 +13,10 @@ import io.ktor.client.plugins.ResponseException
 import java.io.IOException
 import java.net.UnknownHostException
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
@@ -97,6 +101,8 @@ class LoaderViewModel<T>(private val key: String, private val load: suspend () -
     private val _refreshing = MutableStateFlow(false)
     val refreshing = _refreshing.asStateFlow()
 
+    private var reloadJob: Job? = null
+
     init {
         val cached = ScreenCache.get(key)
         if (cached != null) {
@@ -104,28 +110,34 @@ class LoaderViewModel<T>(private val key: String, private val load: suspend () -
             _state.value = UiState.Success(cached.first as T)
             if (System.currentTimeMillis() - cached.second > ScreenCache.FRESH_MS) reload(keepContent = true, quiet = true)
         } else {
-            viewModelScope.launch {
+            reloadJob = viewModelScope.launch {
                 saved()?.let { _state.value = UiState.Success(it) }
-                reload(keepContent = true, quiet = true)
+                fetch(keepContent = true, quiet = true)
             }
         }
     }
 
     fun reload(keepContent: Boolean = false, quiet: Boolean = false) {
-        viewModelScope.launch {
-            val hasContent = keepContent && _state.value is UiState.Success
-            if (hasContent) {
-                if (!quiet) _refreshing.value = true
-            } else {
-                _state.value = UiState.Loading
-            }
-            _state.value = try {
-                UiState.Success(load().also { ScreenCache.put(key, it) })
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                if (hasContent) _state.value else UiState.Error(friendlyError(e))
-            }
+        reloadJob?.cancel()
+        reloadJob = viewModelScope.launch { fetch(keepContent, quiet) }
+    }
+
+    private suspend fun fetch(keepContent: Boolean, quiet: Boolean) {
+        val hasContent = keepContent && _state.value is UiState.Success
+        _refreshing.value = hasContent && !quiet
+        if (!hasContent) _state.value = UiState.Loading
+        try {
+            // Account-backed reads and their parsers run away from Compose.
+            // Give a tab with cached content time to finish entering before refreshing it.
+            if (hasContent && quiet) delay(350L)
+            val result = withContext(Dispatchers.IO) { load() }
+            ScreenCache.put(key, result)
+            _state.value = UiState.Success(result)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (!hasContent) _state.value = UiState.Error(friendlyError(e))
+        } finally {
             _refreshing.value = false
         }
     }

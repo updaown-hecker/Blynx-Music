@@ -588,7 +588,9 @@ private fun settingsSections(
         com.opentune.ui.components.WhatsNew.since(null, BuildConfig.VERSION_NAME, BuildConfig.CHANGELOG),
         BuildConfig.VERSION_NAME, onDismiss = { showWhatsNew = false },
     )
-    if (supportDialog) com.opentune.ui.components.SupportDialog(onDismiss = { supportDialog = false })
+    if (com.opentune.ui.components.Support.ENABLED && supportDialog) {
+        com.opentune.ui.components.SupportDialog(onDismiss = { supportDialog = false })
+    }
     if (followedDialog) FollowedArtistsDialog(onDismiss = { followedDialog = false })
     if (hiddenDialog) HiddenDialog(onDismiss = { hiddenDialog = false })
     if (appIconDialog) AppIconDialog { appIconDialog = false }
@@ -1819,7 +1821,7 @@ private fun settingsSections(
         ),
         Section(
             "Advanced",
-            listOf(
+            listOfNotNull(
                 Entry("What's new", "release notes changelog version highlights") {
                     NavRow("What's new", { showWhatsNew = true }, summary = com.opentune.i18n.Tr.f("Highlights and improvements in {0}", BuildConfig.VERSION_NAME), icon = Icons.Rounded.SystemUpdate)
                 },
@@ -1855,8 +1857,8 @@ private fun settingsSections(
                     )
                 },
                 Entry("Project support", "donate upi pay money tip support developer") {
-                    NavRow("Project support", { supportDialog = true }, summary = "Optional contribution to the original maintainers", icon = Icons.Rounded.Favorite)
-                },
+                    NavRow("Project support", { supportDialog = true }, icon = Icons.Rounded.Favorite)
+                }.takeIf { com.opentune.ui.components.Support.ENABLED },
                 Entry("Star on GitHub", "star github rate like") {
                     NavRow("Star on GitHub", {
                         runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, "https://github.com/updaown-hecker/Blynx-Music".toUri())) }
@@ -1868,31 +1870,10 @@ private fun settingsSections(
                     }, summary = "Blynx Music · GPL v3", icon = Icons.Rounded.Code)
                     NavRow("OpenTune upstream", {
                         runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, "https://github.com/justshivv/Opentune".toUri())) }
-                    }, summary = "Original project and contributors", icon = Icons.Rounded.Info)
+                    }, summary = "Open-source attribution", icon = Icons.Rounded.Info)
                 },
-                Entry("justshivv", "github developer creator justshivv") {
-                    SettingRow(
-                        "justshivv",
-                        icon = null,
-                        leading = { Artwork("https://avatars.githubusercontent.com/u/78946189?v=4", Modifier.size(28.dp), CircleShape) },
-                        trailing = {
-                            IconButton(onClick = { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, "https://github.com/justshivv".toUri())) } }) {
-                                Icon(githubLogo, "GitHub", tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                        },
-                    )
-                },
-                Entry("aerluc", "github developer aerluc") {
-                    SettingRow(
-                        "aerluc",
-                        icon = null,
-                        leading = { Artwork("https://avatars.githubusercontent.com/u/122277259?v=4", Modifier.size(28.dp), CircleShape) },
-                        trailing = {
-                            IconButton(onClick = { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, "https://github.com/aerluc".toUri())) } }) {
-                                Icon(githubLogo, "GitHub", tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                        },
-                    )
+                Entry("Benjamin", "blynx music developer benjamin") {
+                    SettingRow("Benjamin", summary = "Blynx Music developer", icon = Icons.Rounded.Person)
                 },
                 Entry("Export diagnostics", "log share troubleshooting bug report") {
                     NavRow("Export diagnostics", {

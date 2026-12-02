@@ -92,9 +92,14 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             }
         }
         viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
-            // Reading the cookie starts the WebView engine: off the main thread, and not at app start.
+            // A cold WebView cookie manager can contend with startup even off the UI thread.
+            kotlinx.coroutines.delay(8_000L)
             com.opentune.ui.spotify.SpotifyConnection.refresh()
-            com.opentune.ui.spotify.SpotifyConnection.syncPlaylists()
+            if (com.opentune.ui.spotify.SpotifyConnection.connected.value) {
+                com.opentune.ui.spotify.SpotifyConnection.syncPlaylists()
+            }
+        }
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
             player.currentSong.distinctUntilChangedBy { it?.videoId }.collectLatest { song ->
                 if (song == null || !com.opentune.data.covers.AlbumCovers.wants(song)) return@collectLatest
                 val ui = AppSettings.ui.value

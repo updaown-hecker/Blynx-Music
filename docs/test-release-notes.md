@@ -1,3 +1,8 @@
+## Android 1.2.11
+
+- First release signed with the permanent Blynx Music key. Future releases signed with this key can install over this version.
+- If you have a temporary-signed build, confirm your backup before replacing it, then restore your data after installing 1.2.11.
+
 ## Android 1.2.10
 
 - Reopening the app no longer makes the interface calculate Home recommendations while it is drawing. Automatic backups defer unfinished exports when you return to the app.

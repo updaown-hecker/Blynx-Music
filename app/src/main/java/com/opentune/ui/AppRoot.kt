@@ -199,8 +199,16 @@ fun AppRoot(vm: PlayerViewModel) {
     LaunchedEffect(lifecycle) {
         lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
             com.opentune.data.Usage.active()
-            com.opentune.ui.components.Support.usedToday(appContext)
+            if (com.opentune.ui.components.Support.ENABLED) {
+                com.opentune.ui.components.Support.usedToday(appContext)
+            }
+            // Let the visible screen draw before starting account and maintenance requests.
             kotlinx.coroutines.delay(8_000L)
+            com.opentune.data.account.AccountStore.ensureProfile()
+            com.opentune.data.history.AccountHistory.syncSoon()
+            if (com.opentune.data.library.PlaylistSync.pending.value.isNotEmpty()) {
+                com.opentune.data.library.PlaylistSync.flush()
+            }
             while (true) {
                 if (com.opentune.data.settings.AppSettings.ui.value.checkForUpdates && update == null) {
                     update = com.opentune.data.UpdateCheck.checkIfDue(appContext)
@@ -220,7 +228,7 @@ fun AppRoot(vm: PlayerViewModel) {
     // After a few days of use, ask about a GitHub star at most once a month.
     // Leave time for startup and keep the invitation clear of update screens.
     var askStar by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) {
+    if (com.opentune.ui.components.Support.ENABLED) LaunchedEffect(Unit) {
         kotlinx.coroutines.delay(45_000)
         askStar = com.opentune.ui.components.Support.shouldAskForStar(appContext)
     }

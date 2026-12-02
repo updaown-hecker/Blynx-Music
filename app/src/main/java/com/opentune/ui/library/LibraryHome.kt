@@ -82,6 +82,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -132,7 +133,10 @@ import com.opentune.ui.components.meaning
 import com.opentune.ui.components.pressable
 import java.util.Calendar
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** Where Library's tiles lead. */
 class LibraryNav(
@@ -197,8 +201,6 @@ internal object LibraryPins {
     }
 }
 
-private const val YT_PLAYLISTS = "library:ytPlaylists"
-
 /** Wide enough that two and a bit show across a phone, as in the other music apps. */
 private val TILE_WIDTH = 164.dp
 
@@ -216,9 +218,31 @@ private fun rememberPlaylistRows(nav: LibraryNav): List<LibraryPlaylistRow> {
     val pinned = AppSettings.ui.collectAsState().value.pinnedPlaylists
     val cachedPlaylists by com.opentune.data.library.LibraryCache.playlists.collectAsState()
     val spotifyConnected by com.opentune.ui.spotify.SpotifyConnection.connected.collectAsState()
-    // One linked to a playlist here is listed once, as that one.
-    val ytPlaylists = if (signedIn) remember(cachedPlaylists, playlists) { PlaylistLinks.unlinked(cachedPlaylists, playlists) } else emptyList()
-    val playCounts = remember(records) { records.groupingBy { it.videoId }.eachCount() }
+    val account by AccountStore.account.collectAsState()
+    val navigation = rememberUpdatedState(nav)
+    var rows by remember(signedIn, account?.email) { mutableStateOf(emptyList<LibraryPlaylistRow>()) }
+    LaunchedEffect(records, playlists, downloadEntries, hearted, signedIn, account?.email, pinned, cachedPlaylists, spotifyConnected) {
+        rows = withContext(Dispatchers.Default) {
+            val remote = if (signedIn) PlaylistLinks.unlinked(cachedPlaylists, playlists) else emptyList()
+            buildPlaylistRows(records, playlists, downloadEntries, hearted, remote, pinned, spotifyConnected,
+                openLocal = { navigation.value.playlist(it) }, openRemote = { navigation.value.browse(it) })
+        }
+    }
+    return rows
+}
+
+private fun buildPlaylistRows(
+    records: List<com.opentune.data.history.PlayRecord>,
+    playlists: List<com.opentune.data.library.LocalPlaylist>,
+    downloadEntries: Map<String, com.opentune.data.download.DownloadEntry>,
+    hearted: List<com.opentune.data.library.SavedList>,
+    ytPlaylists: List<ShelfItem>,
+    pinned: List<String>,
+    spotifyConnected: Boolean,
+    openLocal: (String) -> Unit,
+    openRemote: (String) -> Unit,
+): List<LibraryPlaylistRow> {
+    val playCounts = records.groupingBy { it.videoId }.eachCount()
     val rows = mutableListOf<LibraryPlaylistRow>()
     for (p in playlists.filterNot { isYouTubeLikes(it.remoteId) || isYouTubeLikes(it.id) }) {
         val source = when {
@@ -231,15 +255,15 @@ private fun rememberPlaylistRows(nav: LibraryNav): List<LibraryPlaylistRow> {
             if (p.locked) "Locked playlist" else
                 (if (p.songs.size == 1) "1 song" else com.opentune.i18n.Tr.f("{0} songs", p.songs.size)) + if (saved > 0) com.opentune.i18n.Tr.f(" · {0} downloaded", saved) else "",
             p.coverUrl, p, pin = p.id, source = source,
-            plays = p.songs.sumOf { playCounts[it.videoId] ?: 0 }, onClick = { nav.playlist(p.id) })
+            plays = p.songs.sumOf { playCounts[it.videoId] ?: 0 }, onClick = { openLocal(p.id) })
     }
     // YouTube Music's own Liked Music is the app's Liked tile (which opens it too), so it isn't listed twice.
     for (h in hearted.filterNot { isYouTubeLikes(it.browseId) }) {
-        rows += LibraryPlaylistRow("saved:${h.browseId}", h.title, h.subtitle, h.thumbnailUrl, pin = h.browseId, source = "YouTube Music", onClick = { nav.browse(h.browseId) })
+        rows += LibraryPlaylistRow("saved:${h.browseId}", h.title, h.subtitle, h.thumbnailUrl, pin = h.browseId, source = "YouTube Music", onClick = { openRemote(h.browseId) })
     }
     for (p in ytPlaylists.filter { p -> hearted.none { it.browseId == p.browseId } && !isYouTubeLikes(p.browseId) }) {
         val browseId = p.browseId ?: continue
-        rows += LibraryPlaylistRow("yt:$browseId", p.title, p.subtitle, p.thumbnailUrl, pin = browseId, source = "YouTube Music", onClick = { nav.browse(browseId) })
+        rows += LibraryPlaylistRow("yt:$browseId", p.title, p.subtitle, p.thumbnailUrl, pin = browseId, source = "YouTube Music", onClick = { openRemote(browseId) })
     }
     val order = listOf("Spotify", "YouTube Music", "On this phone")
     val pinnedRows = pinned.mapNotNull { key -> rows.firstOrNull { it.pin == key } }
@@ -257,9 +281,20 @@ fun LibraryScreen(contentPadding: PaddingValues, actions: SongActions, nav: Libr
     val yearStart = remember {
         Calendar.getInstance().apply { set(Calendar.DAY_OF_YEAR, 1); set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0) }.timeInMillis
     }
-    val summary = remember(records) { History.replay(records, yearStart) }
+    var summary by remember { mutableStateOf<com.opentune.data.history.ReplaySummary?>(null) }
+    LaunchedEffect(records, yearStart) {
+        summary = withContext(Dispatchers.Default) { History.replay(records, yearStart) }
+    }
     LaunchedEffect(signedIn, account?.email) {
-        if (signedIn) runCatching { MusicRepository.libraryPlaylists() }
+        if (signedIn) {
+            try {
+                MusicRepository.libraryPlaylists(automatic = true)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Keep the cached playlists visible. Manual refresh reports errors.
+            }
+        }
     }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -321,8 +356,10 @@ fun LibraryScreen(contentPadding: PaddingValues, actions: SongActions, nav: Libr
         item {
             // This year's listening, a card each for the minutes and the top song, artist and album; opens Replay.
             val since = remember(records) { memberSince(records.lastOrNull()?.playedAt) }
-            ReplayCards(summary, ReplayRange.YEAR, account?.name ?: com.opentune.data.together.Together.savedName.takeIf { it.isNotBlank() } ?: "You",
-                since, onClick = nav.replay, modifier = Modifier.padding(vertical = 8.dp))
+            summary?.let {
+                ReplayCards(it, ReplayRange.YEAR, account?.name ?: com.opentune.data.together.Together.savedName.takeIf { name -> name.isNotBlank() } ?: "You",
+                    since, onClick = nav.replay, modifier = Modifier.padding(vertical = 8.dp))
+            }
         }
         item {
             Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -448,11 +485,11 @@ fun AllPlaylistsScreen(
     val context = androidx.compose.ui.platform.LocalContext.current
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     var library by remember { mutableStateOf<YouTubeLoad>(YouTubeLoad.Idle) }
-    val loadLibrary: () -> Unit = {
+    val loadLibrary: (automatic: Boolean) -> Unit = { automatic ->
         if (signedIn && !spotify && library != YouTubeLoad.Loading) scope.launch {
             library = YouTubeLoad.Loading
             library = try {
-                MusicRepository.libraryPlaylists()
+                MusicRepository.libraryPlaylists(automatic = automatic)
                 YouTubeLoad.Done
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
@@ -463,7 +500,7 @@ fun AllPlaylistsScreen(
             }
         }
     }
-    LaunchedEffect(signedIn, spotify) { loadLibrary() }
+    LaunchedEffect(signedIn, spotify) { loadLibrary(true) }
     // The Spotify page asks Spotify what changed as it opens, behind the list already here, so it
     // shows at once; only playlists added or changed there are read, and removed ones go.
     val spotifySync by com.opentune.data.spotify.SpotifySync.status.collectAsState()
@@ -548,7 +585,7 @@ fun AllPlaylistsScreen(
                     ) {
                         Text(problem, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
                         androidx.compose.material3.TextButton(onClick = {
-                            loadLibrary()
+                            loadLibrary(false)
                             if (library is YouTubeLoad.Failed && (library as YouTubeLoad.Failed).reason.contains("signed in")) nav.settings()
                         }) { Text(if ((library as? YouTubeLoad.Failed)?.reason?.contains("signed in") == true) "Settings" else "Try again") }
                     }

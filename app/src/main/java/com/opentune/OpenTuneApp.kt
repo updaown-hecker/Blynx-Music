@@ -13,7 +13,6 @@ import com.opentune.data.Http
 import com.opentune.data.MusicRepository
 import com.opentune.data.settings.AppSettings
 import com.opentune.data.subsonic.Subsonic
-import com.opentune.ui.ScreenCache
 import com.opentune.ui.settings.AndroidCloudBackupWorker
 import okio.Path.Companion.toOkioPath
 
@@ -65,8 +64,7 @@ class OpenTuneApp : Application(), SingletonImageLoader.Factory {
         com.opentune.data.spotify.SpotifyWebPlayer.account = {
             if (com.opentune.ui.spotify.SpotifyConnection.connected.value) com.opentune.ui.spotify.SpotifyConnection.cookie() else null
         }
-        // Last session's Home, shown at once and refreshed in the background.
-        MusicRepository.init(this)?.let { ScreenCache.put("home:${com.opentune.data.settings.AppSettings.playback.value.recommender.name}", it, at = 0L) }
+        MusicRepository.configureHomeStorage(this)
         // After history, library, downloads and account: they tell an existing user from a new one.
         com.opentune.data.Welcome.settle(this)
     }

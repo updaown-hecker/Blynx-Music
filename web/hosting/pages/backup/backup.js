@@ -15,8 +15,8 @@ let ready = false;
 async function refresh() {
   const response = await fetch(endpoint + '/meta', { cache: 'no-store' });
   if (response.status === 401) {
-    status.textContent = 'Sign in to access your backups or connect your Android app.';
-    signIn.href = '/signin?return_to=' + encodeURIComponent('/backup/' + (linking ? '#' + tokenHash : ''));
+    status.textContent = 'Sign in with Google to access your backups or connect your Android app.';
+    signIn.href = '/api/auth/google/start?return_to=' + encodeURIComponent('/backup/' + (linking ? '#' + tokenHash : ''));
     signIn.hidden = false;
     connect.hidden = true;
     files.hidden = true;

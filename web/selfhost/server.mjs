@@ -23,7 +23,7 @@ const DB = { prepare(sql) {
   const stmt = db.prepare(sql);
   return { bind: (...values) => ({ first: () => stmt.get(...values), run: () => ({ meta: stmt.run(...values) }) }) };
 } };
-const auth = createAuth(db);
+const auth = createAuth(db, { dataDir: data });
 
 async function api(req, res, url) {
   if (url.pathname.startsWith('/api/auth/')) return auth.handle(req, res, url);

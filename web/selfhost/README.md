@@ -29,11 +29,24 @@ On boot and ten minutes after each check the server reads the last 100 GitHub re
 
 Allow roughly 130 MB per release plus temporary space. The `blynx-data` Docker volume persists across restarts and rebuilds. Monitor disk use: historical versions are kept for pending app updates. Back it up; never run `docker compose down -v` unless you intend to erase it. For website code changes only, run `git pull --ff-only && docker compose up -d --build`. No redeploy is needed for new Android releases.
 
-## Accounts and migration
+## Accounts and Google Sign-In
 
-Self-hosted Blynx accounts (`/signin`, with `/signin-with-chatgpt` redirecting to `/signin`) are built in and stored in `accounts.sqlite` inside the data directory (`BLYNX_DATA`), powering Android Cloud Backup (`/backup/`) and Web Sync (`/api/blynx-sync/...`). Passwords use per-user salted `scrypt` hashes, and browser sessions use `HttpOnly`, `SameSite=Lax` cookies (`__Host-blynx_session` with `Secure` over HTTPS).
+Self-hosted Blynx accounts use **Google Sign-In** (OAuth 2.0 with PKCE) and store verified sessions in `accounts.sqlite` inside `BLYNX_DATA`, powering Android Cloud Backup (`/backup/`) and Web Sync (`/api/blynx-sync/...`). Browser sessions use `HttpOnly`, `SameSite=Lax` cookies (`__Host-blynx_session` with `Secure` over HTTPS).
 
-Prior ChatGPT Sites identities and stored backups **do not migrate** automatically; users can create a Blynx account and upload any exported Android backup JSON on `/backup/`. Keep public Android updater and device-key requests accessible without browser login.
+To enable Google Sign-In, create an **OAuth 2.0 Web application** client in Google Cloud Console with the authorized redirect URI:
+
+```text
+https://music.blynx.vip/api/auth/google/callback
+```
+
+Then save the credentials in `${BLYNX_DATA}/google-oauth.env` (mode `600`, owned by the service user) or pass `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` as environment variables:
+
+```env
+GOOGLE_CLIENT_ID=your-client-id.apps.googleusercontent.com
+GOOGLE_CLIENT_SECRET=your-client-secret
+```
+
+Prior ChatGPT Sites identities and stored backups **do not migrate** automatically; users can sign in with Google and upload any exported Android backup JSON on `/backup/`. Keep public Android updater and device-key requests accessible without browser login.
 
 ## Alternative: existing root PM2 service (Ubuntu, no Docker)
 

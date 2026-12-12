@@ -10,6 +10,18 @@ class LikedMergeTest {
     private fun song(id: String) = Song(id, "Song $id", "Artist", null)
     private fun local(vararg ids: String) = ids.map { SongRef.of(song(it)) }
 
+    @Test fun differentPartialReadsKeepAllConfirmedSongs() {
+        val both = confirmedLikes(listOf(song("a"), song("b")), listOf(song("b"), song("c")))
+        assertEquals(listOf("a", "b", "c"), both.map { it.videoId })
+    }
+
+    @Test fun subsequentSyncKeepsExistingLikeTimes() = runBlocking {
+        val first = mergeLikedSongs(emptyList(), listOf(song("b"), song("a")), null, emptySet()) { _, _ -> true }
+        val next = mergeLikedSongs(first.songs, listOf(song("a"), song("b")), first.agreed, emptySet()) { _, _ -> true }
+        assertTrue(first.songs.first().likedAt > first.songs.last().likedAt)
+        assertEquals(first.songs, next.songs)
+    }
+
     @Test fun firstSignInUploadsOnlyMissingLikesAndShowsOneMergedList() = runBlocking {
         val writes = mutableListOf<Pair<String, LikeStatus>>()
         val result = mergeLikedSongs(local("offline", "shared", "local:file"),

@@ -5,6 +5,12 @@ import android.content.SharedPreferences
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import androidx.core.content.edit
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -549,6 +555,8 @@ data class InterfaceSettings(
     val lyricsAlign: LyricsAlign = LyricsAlign.LEFT,
     /** A soft glow around the line being sung, whatever the lyrics animation. */
     val lyricsGlow: Boolean = false,
+    /** While lyrics are on screen, the screen stays on instead of dimming and locking. */
+    val keepScreenOnLyrics: Boolean = false,
     /** High performance mode: ask for a fast refresh rate while the app is open. */
     val highRefreshRate: Boolean = true,
     /** The profile last chosen (Settings › Performance profile); the switches it set may have been changed since. */
@@ -914,13 +922,16 @@ object AppSettings {
                 caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
     }
 
+    /** On mobile data or another metered network; Wi-Fi under a VPN counts as Wi-Fi. */
     fun onMeteredNetwork(): Boolean {
         val cm = connectivity ?: return false
-        val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return false
-        return !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
+        cm.getNetworkCapabilities(cm.activeNetwork) ?: return false
+        return !com.opentune.data.UnmeteredNetwork.available(cm)
     }
 
     fun init(context: Context) {
+        // A change still waiting to be written goes to the store it was made against first.
+        flush()
         val p = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
         prefs = p
         connectivity = context.getSystemService(ConnectivityManager::class.java)
@@ -944,10 +955,39 @@ object AppSettings {
         _recentAddonSearches.value = s.recentAddonSearches
     }
 
+    // Settings arrive in bursts — a slider drag fires dozens of updates a
+    // second — so a change is published at once (the UI and the sound effects
+    // stay live) but the document is written out on a short delay, once the
+    // burst settles, instead of the whole document being serialized and
+    // stored on every single tick.
+    // The write runs off the main thread, and flush() (called when the app goes to the
+    // background, see Core.flush) writes a pending change at once, so a setting changed
+    // just before the app is closed isn't lost with the delay.
+    private val persistScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    @Volatile private var persistJob: Job? = null
+    private val dirty = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    @Synchronized
+    private fun persistNow() {
+        if (!dirty.getAndSet(false)) return
+        val p = prefs ?: return
+        p.edit { putString(K_STATE, json.encodeToString(SettingsState.serializer(), _state.value)) }
+    }
+
+    /** Writes a change still waiting on the delay. */
+    fun flush() {
+        persistJob?.cancel()
+        persistNow()
+    }
+
     private fun update(transform: (SettingsState) -> SettingsState) {
-        val s = transform(_state.value)
-        publish(s)
-        prefs?.edit { putString(K_STATE, json.encodeToString(SettingsState.serializer(), s)) }
+        publish(transform(_state.value))
+        dirty.set(true)
+        persistJob?.cancel()
+        persistJob = persistScope.launch {
+            delay(600)
+            persistNow()
+        }
     }
 
     fun updateTheme(t: (ThemeSettings) -> ThemeSettings) = update { it.copy(theme = t(it.theme)) }

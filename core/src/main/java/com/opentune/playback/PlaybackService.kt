@@ -710,21 +710,36 @@ class PlaybackService : MediaLibraryService() {
         QueueTimeline.playedUser(tiers, player.currentMediaItemIndex).asReversed().forEach(player::removeMediaItem)
     }
 
-    /** Saves the queue every few seconds while it changes or plays. */
+    /** Saves changes promptly and checkpoints uninterrupted playback once a minute. */
     private suspend fun keepQueueSaved(player: ExoPlayer) {
         var last: QueueStore.Saved? = null
-        while (true) {
-            delay(QUEUE_SAVE_MS)
-            if (player.mediaItemCount == 0) continue
-            val saved = queueSnapshot(player)
-            if (saved == null) {
-                last = null
-                withContext(Dispatchers.IO) { QueueStore.clear() }
-                continue
+        var touched = true
+        var savedAt = 0L
+        val watch = object : Player.Listener {
+            override fun onEvents(p: Player, events: Player.Events) {
+                if (events.containsAny(
+                        Player.EVENT_TIMELINE_CHANGED, Player.EVENT_MEDIA_ITEM_TRANSITION, Player.EVENT_POSITION_DISCONTINUITY,
+                        Player.EVENT_IS_PLAYING_CHANGED, Player.EVENT_SHUFFLE_MODE_ENABLED_CHANGED, Player.EVENT_REPEAT_MODE_CHANGED,
+                    )
+                ) touched = true
             }
-            if (saved == last) continue
-            last = saved
-            withContext(Dispatchers.IO) { QueueStore.save(saved) }
+        }
+        player.addListener(watch)
+        try {
+            while (true) {
+                delay(QUEUE_SAVE_MS)
+                if (!QueueStore.due(touched, player.isPlaying, SystemClock.elapsedRealtime() - savedAt)) continue
+                touched = false
+                savedAt = SystemClock.elapsedRealtime()
+                val saved = if (player.mediaItemCount == 0) null else queueSnapshot(player)
+                if (saved != null && saved == last) continue
+                last = saved
+                withContext(Dispatchers.IO) {
+                    if (saved == null) QueueStore.clear() else QueueStore.save(saved)
+                }
+            }
+        } finally {
+            player.removeListener(watch)
         }
     }
 
@@ -749,6 +764,11 @@ class PlaybackService : MediaLibraryService() {
                                 SleepTimer.setWindDown(f)
                                 delay(200)
                             } else {
+                                // Wind-down turned off partway through the fade: the volume comes back.
+                                if (com.opentune.playback.dsp.DspAudioProcessor.masterGain != 1f) {
+                                    com.opentune.playback.dsp.DspAudioProcessor.masterGain = 1f
+                                    SleepTimer.setWindDown(0f)
+                                }
                                 delay(minOf(left - fadeMs, 1_000L).coerceAtLeast(50))
                             }
                         }
@@ -758,14 +778,25 @@ class PlaybackService : MediaLibraryService() {
                     SleepTimer.State.EndOfTrack -> {
                         // The last seconds of the song fade out, then pauseAtEndOfMediaItems pauses.
                         val stopped = scope.launch { playWhenReadyFlow(player).first { !it } }
-                        while (stopped.isActive) {
-                            val left = player.duration - player.currentPosition
-                            if (AppSettings.playback.value.sleepWindDown && player.duration > 0 && left in 0 until END_FADE_MS) {
-                                val f = 1f - left.toFloat() / END_FADE_MS
-                                com.opentune.playback.dsp.DspAudioProcessor.masterGain = SleepTimer.gainAt(f)
-                                SleepTimer.setWindDown(f)
+                        // A timer turned off or changed first takes its watch on the player with it.
+                        try {
+                            while (stopped.isActive) {
+                                val left = player.duration - player.currentPosition
+                                if (AppSettings.playback.value.sleepWindDown && player.duration > 0 && left in 0 until END_FADE_MS) {
+                                    val f = 1f - left.toFloat() / END_FADE_MS
+                                    com.opentune.playback.dsp.DspAudioProcessor.masterGain = SleepTimer.gainAt(f)
+                                    SleepTimer.setWindDown(f)
+                                } else if (com.opentune.playback.dsp.DspAudioProcessor.masterGain != 1f) {
+                                    // Out of the last seconds again (a skip to the next song, a seek back, wind-down
+                                    // turned off): full volume. The fade held where it was, and the song skipped to
+                                    // played through as quietly as the last one had got.
+                                    com.opentune.playback.dsp.DspAudioProcessor.masterGain = 1f
+                                    SleepTimer.setWindDown(0f)
+                                }
+                                delay(200)
                             }
-                            delay(200)
+                        } finally {
+                            stopped.cancel()
                         }
                         SleepTimer.cancel()
                     }
@@ -1060,8 +1091,11 @@ class PlaybackService : MediaLibraryService() {
             // A quality switch says what's playing once the new stream really is (see swapToUpgrade).
             if (!swap) updateExternalStats()
             applyLoudness()
-            if (!swap) scheduleUpgrade()
-            if (!swap) prefetchAhead()
+            if (!swap) {
+                warmJob?.cancel()
+                scheduleUpgrade()
+                prefetchAhead()
+            }
             // After this callback, not inside it: the queue changes under it otherwise.
             if (!swap) scope.launch(Dispatchers.Main) { dropPlayedHandQueued() }
             // Nothing but a blend or a swap turns the main player down; outside
@@ -2294,27 +2328,33 @@ class PlaybackService : MediaLibraryService() {
             .filter { isYouTubeId(it) && now - (warmedAt[it] ?: 0L) > WARM_TTL_MS }
             .distinct()
         if (ids.isEmpty()) return
-        ids.forEach { warmedAt[it] = now }
         if (warmedAt.size > 64) warmedAt.entries.removeAll { now - it.value > WARM_TTL_MS }
 
         val songs = indices.map { player.getMediaItemAt(it).toSong() }.filter { it.videoId in ids }.distinctBy { it.videoId }
-        val previousJob = warmJob
+        warmJob?.cancel()
         warmJob = scope.launch(Dispatchers.IO) {
-            previousJob?.join()
+            // Settle delay: if skipping rapidly, do not warm neighbours for passed-over tracks
+            delay(WARM_SETTLE_MS)
             // Prepare the preferred source independently of YouTube URL warm-up.
             if (AppSettings.effectiveAudioQuality == com.opentune.data.settings.AudioQuality.MAX) launch {
-                for (song in songs) kotlinx.coroutines.withTimeoutOrNull(3_000) {
-                    ExternalStreams.findJioSaavn(song, song.durationMillis())
+                for (song in songs) {
+                    ensureActive()
+                    kotlinx.coroutines.withTimeoutOrNull(3_000) {
+                        ExternalStreams.findJioSaavn(song, song.durationMillis())
+                    }
                 }
             }
             // One at a time: these compete with the playing track for bandwidth.
             for (id in ids) {
-                runCatching { StreamResolver.resolve(id) }
-                    .onFailure { e ->
-                        if (e is CancellationException) throw e
-                        Log.w(TAG, "Warm-up for $id failed: ${e.message}")
-                        warmedAt.remove(id)
-                    }
+                ensureActive()
+                runCatching {
+                    StreamResolver.resolve(id)
+                    warmedAt[id] = SystemClock.elapsedRealtime()
+                }.onFailure { e ->
+                    if (e is CancellationException) throw e
+                    Log.w(TAG, "Warm-up for $id failed: ${e.message}")
+                    warmedAt.remove(id)
+                }
             }
         }
     }
@@ -2325,8 +2365,9 @@ class PlaybackService : MediaLibraryService() {
 
     /**
      * Looks up [item]'s SponsorBlock segments and, while it plays, jumps
-     * over each one the first time playback enters it. Seeking back into a
-     * segment afterwards plays it: that was asked for.
+     * over each one as playback enters it. Seeking back into a segment
+     * afterwards plays it: that was asked for. Back before its start (the
+     * song played again from the top), it's skipped again.
      */
     private fun watchSegments(item: MediaItem?) {
         segmentsJob?.cancel()
@@ -2337,11 +2378,12 @@ class PlaybackService : MediaLibraryService() {
             val segments = SponsorBlock.segments(id, pb.sponsorBlockCategories)
             if (segments.isEmpty()) return@launch
             val player = mediaSession?.player ?: return@launch
-            val skipped = HashSet<String>()
-            while (player.currentMediaItem?.mediaId == id && skipped.size < segments.size) {
+            var skipped: Set<String> = emptySet()
+            while (player.currentMediaItem?.mediaId == id) {
                 delay(if (player.isPlaying) SEGMENT_POLL_MS else SEGMENT_IDLE_POLL_MS)
                 if (!player.isPlaying) continue
                 val at = player.currentPosition
+                skipped = SponsorBlock.stillSkipped(skipped, segments, at)
                 val duration = player.duration.takeIf { it != C.TIME_UNSET } ?: 0L
                 val segment = segments.firstOrNull {
                     it.uuid !in skipped && at >= it.startMs && at < it.endMs - SEGMENT_END_SLACK_MS && SponsorBlock.fits(it, duration)
@@ -2349,8 +2391,10 @@ class PlaybackService : MediaLibraryService() {
                 skipped += segment.uuid
                 Log.i(TAG, "SponsorBlock: skipping ${segment.category} ${segment.startMs}-${segment.endMs} ms")
                 if (duration > 0 && segment.endMs >= duration - SEGMENT_END_SLACK_MS) {
-                    // The segment runs to the end: that's the song over.
-                    if (player.hasNextMediaItem()) player.seekToNextMediaItem() else player.seekTo(duration)
+                    // The segment runs to the end: that's the song over, so it ends the way
+                    // the song itself would. Seeking to the next song outright steamrollers
+                    // repeat one, which a natural end honours.
+                    player.seekTo(duration)
                 } else {
                     player.seekTo(segment.endMs)
                 }
@@ -3002,6 +3046,9 @@ class PlaybackService : MediaLibraryService() {
 
         /** Tracks ahead of the current one whose stream URLs are resolved early. */
         const val WARM_AHEAD = 2
+
+        /** Delay before warming neighbours, avoiding wasted fetches during rapid skips. */
+        const val WARM_SETTLE_MS = 600L
 
         /** A little under StreamResolver's 20-minute URL lifetime. */
         const val WARM_TTL_MS = 15 * 60 * 1000L

@@ -1,0 +1,22 @@
+{
+  "apps": [{
+    "name": "blynx-music",
+    "cwd": "/opt/Blynx-Music/web/selfhost",
+    "script": "/usr/bin/node",
+    "args": ["server.mjs"],
+    "interpreter": "none",
+    "uid": "blynx",
+    "gid": "blynx",
+    "instances": 1,
+    "exec_mode": "fork",
+    "autorestart": true,
+    "restart_delay": 3000,
+    "env": {
+      "HOST": "127.0.0.1",
+      "PORT": "8188",
+      "BLYNX_DATA": "/opt/blynx-music-data",
+      "HOME": "/home/blynx",
+      "PATH": "/usr/local/bin:/usr/bin:/bin"
+    }
+  }]
+}

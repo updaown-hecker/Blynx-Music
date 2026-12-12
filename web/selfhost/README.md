@@ -32,3 +32,19 @@ Allow roughly 130 MB per release plus temporary space. The `blynx-data` Docker v
 ## Account migration
 
 ChatGPT Sites identity and stored backups **do not migrate** with the static files. Before switching, export account data and ask users to save local Android exports. Web playback, device links and updates work without account integration. Cloud sync and backup login are unavailable by default. The existing worker APIs use a new local SQLite database. If using a trusted authentication proxy, implement `/signin-with-chatgpt` at the proxy, set `TRUST_AUTH_PROXY=1` in the service environment only after the proxy strips all incoming `X-Blynx-User` headers and injects a stable verified user ID for authenticated sessions. Never expose that backend directly. Keep public Android updater and device-key requests accessible without browser login. Importing old records and mapping account IDs is a separate migration.
+
+## Alternative: existing root PM2 service (Ubuntu, no Docker)
+
+Use this **instead of** Compose. The supplied JSON assumes an existing `blynx` user/group, `/usr/bin/node` (22.23+ or 24), Python 3.11+, and an enabled `pm2-root` service. The root manager starts a single unprivileged site process. Keep port 8188 behind a reverse proxy on this host.
+
+For a fresh installation, clone the repository to `/opt/Blynx-Music` as `blynx`, create `/opt/blynx-music-data` owned by `blynx` with mode 700, and build `web/app/dist` as that user using the commands in `web/README.md`. If the site and its web build are already staged, skip that step. On the server:
+
+```sh
+cd /opt/Blynx-Music/web/selfhost
+sudo apt-get install -y aapt apksigner default-jre-headless
+sudo pm2 start ecosystem.config.json --only blynx-music
+sudo pm2 logs blynx-music --lines 20 --nostream
+python3 check.py && sudo pm2 save
+```
+
+If this is the first sync, wait for `Published` before running the check. `pm2 save` persists the current root PM2 process list for reboot. For future site changes rebuild the web player if necessary, then `sudo pm2 restart blynx-music`. APK updates need no restart. Use the same DNS and proxy instructions above; data lives in `/opt/blynx-music-data` rather than a Docker volume.

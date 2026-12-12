@@ -1,3 +1,4 @@
+import { randomId } from '@/lib/randomId';
 import { line, lineAlignments, withInstrumentalGaps, wordsFromRuns, type LyricLine, type TimedRun } from './model';
 import { decodeEntities, parseEnhancedLrc, parseLrc, parseProvider, parseTtml, plainLines, type Parsed } from './parse';
 import { lyricsGet, urlWith } from './http';
@@ -546,7 +547,7 @@ export async function lrclib(q: LyricsQuery): Promise<Parsed | null> {
 const MXM = 'https://apic.musixmatch.com/ws/1.1';
 const MXM_APP = 'mobile-app-v1.0';
 const MXM_FALLBACK_SECRET = 'f09016176ba43a1cfd1031fbd6b3d26c';
-const mxmGuid = crypto.randomUUID();
+const mxmGuid = randomId();
 let mxmSecret: string | null = null;
 let mxmToken: string | null = null;
 

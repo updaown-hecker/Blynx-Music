@@ -1,3 +1,4 @@
+import { randomId } from '@/lib/randomId';
 import { create } from 'zustand';
 import { currentConfig } from '@/config/remote';
 import { endpoint, flacInfo, manifestOf, matches, publicHttps, qualityParams, type Addon, type CatalogTrack, type Recording } from '@opentune/shared/addons';
@@ -118,7 +119,7 @@ export async function addSource(raw: string): Promise<void> {
   const { sources, update } = useAddons.getState();
   if (sources.filter(s => !s.admin).length >= 20) throw new Error('Up to 20 sources can be added');
   if (sources.some(x => x.url === url)) throw new Error('This source is already added');
-  update([...sources, { id: crypto.randomUUID(), name: manifest.name, url, enabled: true }]);
+  update([...sources, { id: randomId(), name: manifest.name, url, enabled: true }]);
 }
 export async function allowSource(raw: string): Promise<void> {
   const bridge = getBridge(); if (!bridge) throw new Error('Install the OpenTune extension first');

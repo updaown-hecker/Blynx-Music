@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f5f2e9">
+  <meta name="description" content="Download Blynx Music for Android, iPhone, iPad, Android TV or Linux, or open the web player.">
+  <meta property="og:title" content="Blynx Music">
+  <meta property="og:description" content="A music player with synced lyrics, offline downloads, custom themes and listening rooms.">
+  <meta property="og:url" content="https://music.blynx.vip/">
+  <meta property="og:image" content="https://music.blynx.vip/media/blynx-headphones.webp">
+  <link rel="canonical" href="https://music.blynx.vip/">
+  <link rel="icon" href="/mark.svg">
+  <link rel="stylesheet" href="/landing.css">
+  <title>Blynx Music — Download and listen</title>
+  <link rel="manifest" href="/app-links.json">
+  <link rel="stylesheet" href="/open-app.css">
+  <script defer src="/platform-download.js"></script>
+  <script defer src="/open-app.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="shell header">
+    <a class="brand" href="/"><img src="/mark.svg" width="40" height="40" alt="">Blynx Music</a>
+    <nav aria-label="Main navigation">
+      <a href="#features">Features</a>
+      <a href="#download">Downloads</a>
+      <a href="/backup/">Backup</a>
+    </nav>
+    <a class="button outlined header-player" href="/player/#/home">Web player <span class="icon icon-out" aria-hidden="true"></span></a>
+  </header>
+  <main id="main">
+    <section class="shell hero" aria-labelledby="hero-title">
+      <div class="hero-copy">
+        <p class="eyebrow"><span class="signal" aria-hidden="true"></span> Music player for Android, iOS, Linux &amp; web</p>
+        <h1 id="hero-title">Sound on.<br><em>World off.</em></h1>
+        <p class="lede">Stream YouTube Music, follow the lyrics in real time, and make the player your own.</p>
+        <div class="actions">
+          <a class="button primary" id="primary-download" href="#download"><span>All downloads</span> <span class="icon icon-down" aria-hidden="true"></span></a>
+          <a class="button outlined" href="/player/#/home"><span class="icon icon-play" aria-hidden="true"></span> Open web player</a>
+        </div>
+        <p class="availability" hidden><span id="download-requirements"></span> <span aria-hidden="true">·</span> <a href="#download">All downloads</a></p>
+      </div>
+      <div class="hero-art">
+        <img src="/media/blynx-headphones.webp" width="1040" height="1040" alt="Translucent purple studio headphones edged with citron light" fetchpriority="high">
+        <div class="art-signature" aria-hidden="true">
+          <span class="wave"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
+          <span class="art-mark"><img src="/mark.svg" width="40" height="40" alt=""></span>
+        </div>
+      </div>
+    </section>
+    <nav class="shell platforms" aria-label="Choose a platform">
+      <a href="#android">Android <span class="icon icon-down" aria-hidden="true"></span></a>
+      <a href="#ios">iPhone &amp; iPad <span class="icon icon-down" aria-hidden="true"></span></a>
+      <a href="#tv">Android TV <span class="icon icon-down" aria-hidden="true"></span></a>
+      <a href="#linux">Linux <span class="icon icon-down" aria-hidden="true"></span></a>
+      <a href="/player/#/home">Browser <span class="icon icon-out" aria-hidden="true"></span></a>
+    </nav>
+
+    <section class="features" id="features" aria-labelledby="feature-title">
+      <div class="shell feature-layout">
+        <div class="feature-lead">
+          <p class="eyebrow">Player features</p>
+          <h2 id="feature-title">Find your<br><em>frequency.</em></h2>
+          <p>Choose how your music looks, where it plays, and who you listen with.</p>
+          <a class="text-link" href="/player/#/home">Explore the web player <span class="icon icon-out" aria-hidden="true"></span></a>
+        </div>
+        <div class="feature-list">
+          <article><h3>Clear glass</h3><p>Choose clear refraction, the original liquid look, or a solid surface in the Android app.</p><a class="text-link" href="/player/#/settings/appearance">Try Liquid Glass in the web player</a></article>
+          <article><h3>Synced lyrics</h3><p>Follow along line by line. Tap a lyric to jump to that part of the track.</p></article>
+          <article><h3>Listen Together</h3><p>Share a room link with friends and keep playback in sync.</p><a class="text-link" href="/together/">Open listening rooms <span class="icon icon-out" aria-hidden="true"></span></a></article>
+          <article><h3>Your library offline</h3><p>Make playlists, pin favorites, import from Spotify, and save music for offline listening on Android.</p></article>
+        </div>
+      </div>
+    </section>
+
+    <section class="shell downloads" id="download" aria-labelledby="download-title">
+      <div>
+        <h2 id="download-title">Pick your device.</h2>
+        <p>Android downloads are served by Blynx Music. iOS and Linux downloads are on GitHub.</p>
+      </div>
+      <div class="download-list">
+        <article class="download-row" id="android">
+          <div><h3>Android</h3><p>Phones and tablets · {{tag}}</p><p>Upgrading from 1.2.10 or earlier? <a class="text-link" href="#signing-conflict">Back up your app data first.</a></p></div>
+          <div class="download-links">
+            <a class="button primary" id="android-apk" href="/downloads/android/arm64-v8a.apk">ARM64 APK <span class="icon icon-down" aria-hidden="true"></span></a>
+            <a class="text-link" href="/downloads/android/universal.apk">Universal APK</a>
+            <a class="text-link" href="/downloads/android/SHA256SUMS.txt">SHA-256 checksums</a>
+          </div>
+        </article>
+        <article class="download-row" id="ios">
+          <div>
+            <h3>iPhone &amp; iPad</h3>
+            <p>iOS and iPadOS 16+ · v1.2.9</p>
+            <p>Unsigned IPA. Sign it with <a class="text-link" href="https://iloader.app/">iloader</a> on Windows or Linux before installing.</p>
+          </div>
+          <div class="download-links">
+            <a class="button primary" id="ios-ipa" href="https://github.com/updaown-hecker/Blynx-Music/releases/download/ios-315e07aa44b0/Blynx-Music-iOS-unsigned.ipa">Download IPA <span class="icon icon-down" aria-hidden="true"></span></a>
+            <a class="text-link" href="https://github.com/updaown-hecker/Blynx-Music/releases/download/ios-315e07aa44b0/SHA256SUMS.txt">SHA-256 checksum</a>
+          </div>
+        </article>
+        <article class="download-row" id="tv">
+          <div><h3>Android TV</h3><p>Pair with your phone to sign in on TV.</p></div>
+          <a class="button outlined" id="tv-download" href="/downloads/android/android-tv.apk">Get the TV app <span class="icon icon-out" aria-hidden="true"></span></a>
+        </article>
+        <article class="download-row" id="linux">
+          <div><h3>Linux</h3><p>Open the web player in its own desktop window.</p></div>
+          <a class="button outlined" href="https://github.com/updaown-hecker/Blynx-Music/releases/tag/v1.3.1-linux">Linux installers <span class="icon icon-out" aria-hidden="true"></span></a>
+        </article>
+        <article class="download-row">
+          <div><h3>Browser</h3><p>Add the Blynx Music extension for YouTube Music playback.</p></div>
+          <a class="button outlined" href="/player/#/home">Open web player <span class="icon icon-out" aria-hidden="true"></span></a>
+        </article>
+      </div>
+    </section>
+
+    <section class="shell faq" id="faq" aria-labelledby="faq-title">
+      <h2 id="faq-title">Setup &amp; support</h2>
+      <div>
+        <details><summary>How do I install the Android APK?</summary><p>Download ARM64 for most modern Android devices, or use the universal APK if you’re unsure. Open the downloaded file. If Android prompts you, allow installs from the browser or file manager opening it, then tap Install.</p></details>
+        <details id="signing-conflict"><summary>What if Android reports a signing conflict?</summary><p>This release uses the same permanent signing key as 1.2.11. Versions 1.2.10 and earlier require a one-time reinstall. Before removing the old version, confirm your backup in Blynx Music Settings or <a href="/backup/">Cloud backup</a>. After installing 1.2.12, restore your backup. Downloaded music and password-protected playlists are excluded from cloud backups.</p></details>
+        <details><summary>Do I need a YouTube Music account?</summary><p>You can browse and listen on Android without linking an account. Connect YouTube Music to access your account’s playlists and likes.</p></details>
+        <details><summary>How do I join a room or link my TV?</summary><p>Open a shared room link to join from the Android app or browser. For TV sign-in and remote setup, follow the <a href="/devices/">Link a device guide</a>.</p></details>
+      </div>
+    </section>
+  </main>
+  <footer class="shell footer">
+    <a class="brand" href="/"><img src="/mark.svg" width="34" height="34" alt="">Blynx Music</a>
+    <p>Based on <a href="https://github.com/justshivv/Opentune">OpenTune</a> under <a href="/LICENSE">GPL-3.0</a>.</p>
+    <nav aria-label="Project links"><a href="https://github.com/updaown-hecker/Blynx-Music">Source code</a><a href="/devices/">Link a device</a><a href="/backup/">Cloud backup</a></nav>
+  </footer>
+</body>
+</html>

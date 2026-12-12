@@ -1,0 +1,36 @@
+.blynx-open-app {
+  position: fixed;
+  z-index: 1000;
+  left: 50%;
+  bottom: max(1rem, env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  width: min(92%, 30rem);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem;
+  padding: .75rem;
+  border: 1px solid #7a6485;
+  border-radius: 16px;
+  background: #25162e;
+  color: #fff;
+  box-shadow: 0 8px 36px #0005;
+  font: 600 .9rem/1.4 system-ui, sans-serif;
+}
+.blynx-open-app > span { flex: 1 0 100%; padding-inline: .25rem; }
+.blynx-open-app a, .blynx-open-app button {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+  flex: 1 1 auto;
+  padding: .4rem .75rem;
+  border: 1px solid #9884a3;
+  border-radius: 8px;
+  font: inherit;
+  cursor: pointer;
+}
+.blynx-open-app a { background: #d8fa62; color: #201726; text-decoration: none; }
+.blynx-open-app button { background: transparent; color: inherit; }
+.blynx-open-app :focus-visible { outline: 2px solid #fff; outline-offset: 2px; }

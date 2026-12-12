@@ -1,0 +1,16 @@
+name: blynx-music
+services:
+  site:
+    build:
+      context: ../..
+      dockerfile: web/selfhost/Dockerfile
+    ports:
+      - "127.0.0.1:8188:8080"
+    volumes:
+      - blynx-data:/data
+    restart: unless-stopped
+    init: true
+    security_opt:
+      - no-new-privileges:true
+volumes:
+  blynx-data:

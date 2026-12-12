@@ -1,0 +1,7 @@
+{
+  "name": "Blynx Music",
+  "short_name": "Blynx Music",
+  "start_url": "/",
+  "scope": "/",
+  "related_applications": [{ "platform": "play", "id": "vip.blynx.music" }]
+}

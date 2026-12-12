@@ -1,0 +1,14 @@
+**
+!LICENSE
+!web/
+!web/**
+**/node_modules
+**/.env*
+**/.git
+**/.wxt
+**/.output
+**/dist
+**/__pycache__
+web/app/public/downloads
+web/extension/public/icon
+web/fixtures

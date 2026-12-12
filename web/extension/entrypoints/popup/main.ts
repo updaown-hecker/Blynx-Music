@@ -194,7 +194,7 @@ function setDiscord(state: DiscordState): void {
 
 document.getElementById('version')!.textContent = `v${browser.runtime.getManifest().version}`;
 const site = document.getElementById('site') as HTMLAnchorElement;
-site.href = browser.runtime.getManifest().homepage_url ?? 'https://blynx-music.updaown.chatgpt.site/player/';
+site.href = browser.runtime.getManifest().homepage_url ?? 'https://music.blynx.vip/player/';
 
 render();
 call('yt.authState', {})

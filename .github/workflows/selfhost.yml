@@ -1,0 +1,28 @@
+name: Self-hosted Blynx site
+on:
+  push:
+    branches: [main]
+    paths: ['web/**', '.github/workflows/selfhost.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test release rejection and build the server
+        working-directory: web/selfhost
+        run: |
+          python3 -m unittest -v
+          docker compose config -q
+          docker compose up -d --build
+      - name: Check the app feed, site and signed downloads
+        working-directory: web/selfhost
+        run: |
+          curl -fsS --retry 30 --retry-delay 5 --retry-all-errors http://127.0.0.1:8188/updates/android.json -o /dev/null
+          python3 check.py
+      - if: always()
+        working-directory: web/selfhost
+        run: docker compose logs --tail 40

@@ -31,7 +31,7 @@ export default defineConfig({
   manifest: ({ browser }) => ({
     name: 'Blynx Music',
     description: 'Connects the Blynx Music web player to YouTube Music and Spotify.',
-    homepage_url: 'https://blynx-music.updaown.chatgpt.site/player/',
+    homepage_url: 'https://music.blynx.vip/player/',
     // `cookies` reads the YouTube session for signed-in requests (phase 5);
     // the cookies themselves never leave the extension (lib/ytAuth.ts).
     // `scripting` reads the Discord token from a discord.com tab, and only on

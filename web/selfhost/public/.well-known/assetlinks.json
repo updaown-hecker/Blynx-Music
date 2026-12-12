@@ -1,0 +1,15 @@
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "vip.blynx.music",
+      "sha256_cert_fingerprints": [
+        "50:EA:9C:D1:E5:8D:00:83:DF:BC:A6:3C:04:4C:D0:52:8A:66:E2:40:72:D2:BB:6C:AE:FD:F5:D5:BA:37:61:06",
+        "A7:56:D7:EE:0F:6F:DF:87:9B:15:AB:DC:94:A4:00:20:6E:76:99:92:7D:95:FA:23:60:E9:D6:0A:0E:D6:6B:63"
+      ]
+    }
+  }
+]

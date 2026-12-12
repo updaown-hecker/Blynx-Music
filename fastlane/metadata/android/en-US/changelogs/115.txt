@@ -1,0 +1,1 @@
+View song credits and keep lyrics awake during playback. Drag shuffled songs and resume long queues at the correct track. Improved liked-song sync, rapid skipping, sleep timer fades, repeat playback, Japanese and right-to-left lyrics, and Wi-Fi downloads over VPN.

@@ -1,3 +1,11 @@
+## Android 1.2.13
+
+- View song credits from the player or song menu. Keep the screen awake during playback from Lyrics settings.
+- Drag songs while shuffled, restore their order when shuffle is off, and resume long queues at the right song.
+- Improve rapid skipping, sleep timer fades, repeat playback, Japanese and right-to-left lyrics, and Wi-Fi downloads over VPN.
+- Keep likes in newest-first order and double-check incomplete sync results before removing songs.
+- Install over a permanent-key build (1.2.11 or 1.2.12) using the matching phone or TV APK. No uninstall is needed for those builds.
+
 ## Android 1.2.12
 
 - Account maintenance waits until after the first screen draws. Home restores its cache in the background.

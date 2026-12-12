@@ -7,6 +7,10 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.togetherWith
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -36,6 +40,7 @@ import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.DownloadDone
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.CircularProgressIndicator
 import com.opentune.ui.theme.Icon
@@ -43,6 +48,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import com.opentune.ui.theme.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -55,6 +61,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.core.content.ContextCompat
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -68,6 +75,7 @@ import com.opentune.data.model.SearchResult
 import com.opentune.data.model.Song
 import com.opentune.data.model.artworkAt
 import com.opentune.data.model.ROW_ART_PX
+import com.opentune.data.recognize.Recognizer
 import com.opentune.ui.components.Artwork
 import com.opentune.ui.components.FloatingCard
 import com.opentune.ui.components.FloatingDialog
@@ -212,6 +220,48 @@ fun AddSongsSheet(playlistId: String, onDismiss: () -> Unit) {
     var searching by remember { mutableStateOf(false) }
     var searchError by remember { mutableStateOf<String?>(null) }
     var attempt by remember { mutableStateOf(0) }
+
+    // Naming the song playing nearby, without leaving the playlist.
+    val context = LocalContext.current
+    val recognizerState by Recognizer.state.collectAsState()
+    val listening = recognizerState is Recognizer.State.Listening
+    var recognizing by remember { mutableStateOf(false) }
+    var recognizeNote by remember { mutableStateOf<String?>(null) }
+    var micDenied by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { Recognizer.init(context); Recognizer.reset() }
+    DisposableEffect(Unit) { onDispose { Recognizer.cancel() } }
+    val mic = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        micDenied = !granted
+        if (granted) { recognizeNote = null; Recognizer.start(context) }
+    }
+    fun listenForSong() {
+        micDenied = false
+        recognizeNote = null
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+            Recognizer.start(context)
+        } else {
+            mic.launch(Manifest.permission.RECORD_AUDIO)
+        }
+    }
+    // What it hears goes straight into this playlist, once YouTube Music has it.
+    val foundAt = (recognizerState as? Recognizer.State.Found)?.song?.foundAt
+    LaunchedEffect(foundAt) {
+        val found = (Recognizer.state.value as? Recognizer.State.Found)?.song ?: return@LaunchedEffect
+        recognizing = true
+        recognizeNote = "Listening found ${found.title}. Adding to this playlist…"
+        val song = runCatching {
+            MusicRepository.search("${found.title} ${found.artist}", SearchFilter.SONGS)
+                .mapNotNull { (it as? SearchResult.Track)?.song ?: (it as? SearchResult.TopTrack)?.song }
+                .firstOrNull()
+        }.getOrNull()
+        recognizing = false
+        if (song == null) {
+            recognizeNote = "Heard ${found.title}, but YouTube Music doesn't have it."
+        } else {
+            LibraryStore.addToPlaylist(playlistId, song)
+            recognizeNote = "Added ${song.title} to this playlist."
+        }
+    }
     LaunchedEffect(query, attempt) {
         val q = query.trim()
         searchError = null
@@ -239,16 +289,45 @@ fun AddSongsSheet(playlistId: String, onDismiss: () -> Unit) {
         fullFraction = 1f,
         openFraction = com.opentune.ui.components.OPEN_FRACTION,
         header = {
-            OutlinedTextField(
-                value = query,
-                onValueChange = { query = it },
-                singleLine = true,
-                placeholder = { Text("Search for songs") },
-                leadingIcon = { Icon(Icons.Rounded.Search, null) },
-                shape = RoundedCornerShape(18.dp),
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp),
-            )
+            Column {
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    singleLine = true,
+                    placeholder = { Text("Search for songs") },
+                    leadingIcon = { Icon(Icons.Rounded.Search, null) },
+                    shape = RoundedCornerShape(18.dp),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp),
+                )
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    androidx.compose.material3.TextButton(
+                        onClick = { if (listening) Recognizer.cancel() else listenForSong() },
+                        enabled = !recognizing,
+                    ) {
+                        Icon(if (listening) Icons.Rounded.Close else Icons.Rounded.GraphicEq, null, Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            when {
+                                recognizing -> "Adding…"
+                                listening -> "Listening… tap to stop"
+                                else -> "Name a song playing nearby"
+                            },
+                        )
+                    }
+                }
+                (recognizeNote ?: if (micDenied) "Blynx Music needs the microphone to listen." else null)?.let { note ->
+                    Text(
+                        note,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (micDenied) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 22.dp, vertical = 2.dp),
+                    )
+                }
+            }
         },
     ) {
         val list = results ?: recent

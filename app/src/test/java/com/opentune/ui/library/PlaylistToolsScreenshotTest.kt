@@ -201,6 +201,12 @@ class PlaylistToolsScreenshotTest {
 
     @Test fun addSheet() = shoot("playlist/add") { AddSongsSheet(id, onDismiss = {}) }
 
+    /** The playlist can name the song playing nearby without leaving it; recognition adds it here. */
+    @Test fun addSheetOffersNamingTheSongNearby() {
+        shoot("playlist/add-recognize") { AddSongsSheet(id, onDismiss = {}) }
+        compose.onNodeWithText("Name a song playing nearby").assertExists()
+    }
+
     @Test fun completedPlaylistCanOpenRemovalAndKeepItsDownloads() {
         Downloads.init(ApplicationProvider.getApplicationContext())
         songs.forEach { song -> Downloads.put(song.videoId) { DownloadEntry(SongRef.of(song), DownloadState.DONE) } }

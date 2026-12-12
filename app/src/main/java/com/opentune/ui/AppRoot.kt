@@ -209,12 +209,21 @@ fun AppRoot(vm: PlayerViewModel) {
             if (com.opentune.data.library.PlaylistSync.pending.value.isNotEmpty()) {
                 com.opentune.data.library.PlaylistSync.flush()
             }
+            var firstPass = true
             while (true) {
+                // One request at a time: they used to start together, and a phone doing
+                // three at once on opening the app is where the first minute went.
                 if (com.opentune.data.settings.AppSettings.ui.value.checkForUpdates && update == null) {
                     update = com.opentune.data.UpdateCheck.checkIfDue(appContext)
                 }
+                kotlinx.coroutines.delay(1_500L)
                 com.opentune.data.config.RemoteConfig.refresh()
+                kotlinx.coroutines.delay(1_500L)
                 com.opentune.data.addons.AddonRefresh.refresh()
+                if (firstPass) {
+                    firstPass = false
+                    com.opentune.data.AppLog.add('I', "Startup", "background refresh after opening finished")
+                }
                 kotlinx.coroutines.delay(5 * 60 * 1000L)
             }
         }

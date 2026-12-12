@@ -1,0 +1,3 @@
+• Name the song playing nearby from a playlist's Add songs, and it goes straight into that playlist.
+• Background checks on opening the app now run one at a time, so a busy phone has less to do at once.
+• Export diagnostics now records how long startup took.

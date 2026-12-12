@@ -45,6 +45,9 @@ class OpenTuneApp : Application(), SingletonImageLoader.Factory {
         super.onCreate()
         // First, so a crash anywhere after this is kept for Export diagnostics.
         com.opentune.data.CrashLog.install(this)
+        // How long the work below keeps the main thread busy. Shown in Export diagnostics,
+        // so a slow start on a particular phone can be told apart from network work later on.
+        val startupBegan = System.nanoTime()
         // The home-screen widget follows the shared player service.
         com.opentune.data.AppHooks.onPlayerChanged = { context, player -> com.opentune.widget.NowPlayingWidget.refresh(context, player) }
         com.opentune.data.AppHooks.onPlayerStopped = { context -> com.opentune.widget.NowPlayingWidget.stopped(context) }
@@ -52,6 +55,7 @@ class OpenTuneApp : Application(), SingletonImageLoader.Factory {
         // The words on every screen, in the chosen language (the phone's own when none is chosen).
         com.opentune.i18n.Tr.use(this, com.opentune.ui.theme.AppLanguages.selected(this).tag)
         com.opentune.data.Core.init(this)
+        val coreMs = (System.nanoTime() - startupBegan) / 1_000_000
         val migrations = getSharedPreferences("blynx-migrations", MODE_PRIVATE)
         if (!migrations.getBoolean("keep-playing-after-recents", false)) {
             if (AppSettings.playback.value.stopOnTaskRemoved) {
@@ -67,6 +71,11 @@ class OpenTuneApp : Application(), SingletonImageLoader.Factory {
         MusicRepository.configureHomeStorage(this)
         // After history, library, downloads and account: they tell an existing user from a new one.
         com.opentune.data.Welcome.settle(this)
+        // Only worth a line when it's slow enough to be felt: a normal start is well under this.
+        val startupMs = (System.nanoTime() - startupBegan) / 1_000_000
+        if (startupMs >= 150) {
+            com.opentune.data.AppLog.add('I', "Startup", "onCreate ${startupMs}ms (Core.init ${coreMs}ms) on this launch")
+        }
     }
 
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {

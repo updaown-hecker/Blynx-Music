@@ -5,12 +5,147 @@ const connect = document.querySelector('#connect');
 const files = document.querySelector('#files');
 const download = document.querySelector('#download');
 const upload = document.querySelector('#upload');
+const deleteBtn = document.querySelector('#delete-backup');
 const signOut = document.querySelector('#sign-out');
 const input = document.querySelector('#export-file');
+const viewer = document.querySelector('#viewer');
+const statsEl = document.querySelector('#stats');
+const playlistsSummary = document.querySelector('#playlists-summary');
+const playlistsList = document.querySelector('#playlists-list');
+const likedSummary = document.querySelector('#liked-summary');
+const likedList = document.querySelector('#liked-list');
+const savedSummary = document.querySelector('#saved-summary');
+const savedList = document.querySelector('#saved-list');
+const historySummary = document.querySelector('#history-summary');
+const historyList = document.querySelector('#history-list');
+const rawJson = document.querySelector('#raw-json');
+
 const tokenHash = location.hash.slice(1);
 const linking = /^[a-f0-9]{64}$/.test(tokenHash);
 let revision = 0;
 let ready = false;
+
+function el(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined && text !== null) node.textContent = String(text);
+  return node;
+}
+
+function makeTrackItem(title, sub, meta) {
+  const li = el('li', 'backup-item');
+  const main = el('div', 'backup-item-main');
+  main.append(el('div', 'backup-item-title', title || 'Untitled'));
+  if (sub) main.append(el('div', 'backup-item-sub', sub));
+  li.append(main);
+  if (meta) li.append(el('span', 'backup-item-meta', meta));
+  return li;
+}
+
+function renderBackup(doc) {
+  const library = doc?.library && typeof doc.library === 'object' ? doc.library : {};
+  const playlists = Array.isArray(library.playlists) ? library.playlists : [];
+  const liked = Array.isArray(library.liked) ? library.liked : [];
+  const savedLists = Array.isArray(library.savedLists) ? library.savedLists : [];
+  const history = Array.isArray(doc?.history) ? doc.history : [];
+  const settingsCount = doc?.settings && typeof doc.settings === 'object' ? Object.keys(doc.settings).length : 0;
+
+  statsEl.replaceChildren();
+  for (const [value, label] of [
+    [playlists.length, 'Playlists'],
+    [liked.length, 'Liked songs'],
+    [savedLists.length, 'Saved lists'],
+    [history.length, 'History plays'],
+    [settingsCount, 'Settings'],
+  ]) {
+    const tile = el('div', 'stat-tile');
+    tile.append(el('div', 'stat-value', value), el('div', 'stat-label', label));
+    statsEl.append(tile);
+  }
+
+  playlistsSummary.textContent = `Playlists (${playlists.length})`;
+  playlistsList.replaceChildren();
+  if (!playlists.length) {
+    playlistsList.append(el('p', 'backup-item-sub', 'No playlists in this backup.'));
+  } else {
+    for (const pl of playlists) {
+      const songs = Array.isArray(pl?.songs) ? pl.songs : [];
+      const details = document.createElement('details');
+      details.append(el('summary', '', `${pl?.name || 'Untitled playlist'} (${songs.length} songs)`));
+      const ul = el('ul', 'backup-list');
+      if (!songs.length) {
+        ul.append(makeTrackItem('Empty playlist', '', ''));
+      } else {
+        for (const s of songs.slice(0, 200)) {
+          ul.append(makeTrackItem(s?.title, [s?.artist, s?.albumName].filter(Boolean).join(' · '), s?.durationText || ''));
+        }
+        if (songs.length > 200) {
+          ul.append(makeTrackItem(`…and ${songs.length - 200} more songs`, 'Download the JSON to inspect all tracks.', ''));
+        }
+      }
+      details.append(ul);
+      playlistsList.append(details);
+    }
+  }
+
+  likedSummary.textContent = `Liked songs (${liked.length})`;
+  likedList.replaceChildren();
+  if (!liked.length) {
+    likedList.append(makeTrackItem('No liked songs in this backup.', '', ''));
+  } else {
+    for (const s of liked.slice(0, 200)) {
+      likedList.append(makeTrackItem(s?.title, [s?.artist, s?.albumName].filter(Boolean).join(' · '), s?.durationText || ''));
+    }
+    if (liked.length > 200) {
+      likedList.append(makeTrackItem(`…and ${liked.length - 200} more liked songs`, 'Download the JSON to inspect all tracks.', ''));
+    }
+  }
+
+  savedSummary.textContent = `Saved albums & lists (${savedLists.length})`;
+  savedList.replaceChildren();
+  if (!savedLists.length) {
+    savedList.append(makeTrackItem('No saved albums or lists in this backup.', '', ''));
+  } else {
+    for (const item of savedLists.slice(0, 200)) {
+      savedList.append(makeTrackItem(item?.title, item?.subtitle || '', ''));
+    }
+  }
+
+  historySummary.textContent = `Recent listening history (${history.length})`;
+  historyList.replaceChildren();
+  if (!history.length) {
+    historyList.append(makeTrackItem('No listening history in this backup.', '', ''));
+  } else {
+    for (const entry of history.slice(0, 100)) {
+      const when = entry?.playedAt ? new Date(entry.playedAt).toLocaleDateString() : '';
+      historyList.append(makeTrackItem(entry?.title, entry?.artist || entry?.videoId || '', when));
+    }
+    if (history.length > 100) {
+      historyList.append(makeTrackItem(`…and ${history.length - 100} older plays`, 'Download the JSON for full history.', ''));
+    }
+  }
+
+  const formatted = JSON.stringify(doc, null, 2);
+  rawJson.textContent = formatted.length > 60000
+    ? formatted.slice(0, 60000) + '\n…(truncated preview — use Download backup for the full file)'
+    : formatted;
+  viewer.hidden = false;
+}
+
+async function loadBackupPreview() {
+  if (!revision) {
+    viewer.hidden = true;
+    return;
+  }
+  try {
+    const res = await fetch(endpoint, { cache: 'no-store' });
+    if (!res.ok) { viewer.hidden = true; return; }
+    const doc = await res.json();
+    renderBackup(doc);
+  } catch {
+    viewer.hidden = true;
+  }
+}
 
 async function refresh() {
   const response = await fetch(endpoint + '/meta', { cache: 'no-store' });
@@ -20,6 +155,7 @@ async function refresh() {
     signIn.hidden = false;
     connect.hidden = true;
     files.hidden = true;
+    viewer.hidden = true;
     return;
   }
   if (!response.ok) throw new Error('Backups are temporarily unavailable.');
@@ -36,6 +172,8 @@ async function refresh() {
   connect.hidden = !linking;
   files.hidden = linking;
   download.hidden = !revision;
+  deleteBtn.hidden = !revision;
+  if (!linking) await loadBackupPreview();
 }
 
 connect.addEventListener('click', async () => {
@@ -58,12 +196,16 @@ input.addEventListener('change', async () => {
   input.value = '';
   if (!ready || !file) return;
   if (file.size > 6 * 1024 * 1024) { status.textContent = 'This file exceeds the backup size limit.'; return; }
-  if (revision && !confirm('Replace the Android backup saved to this account?')) return;
+  let document;
+  try { document = JSON.parse(await file.text()); }
+  catch { status.textContent = 'Choose a valid JSON file exported by Blynx Music.'; return; }
+  const plCount = Array.isArray(document?.library?.playlists) ? document.library.playlists.length : 0;
+  const likedCount = Array.isArray(document?.library?.liked) ? document.library.liked.length : 0;
+  const histCount = Array.isArray(document?.history) ? document.history.length : 0;
+  const summary = `${plCount} playlists, ${likedCount} liked songs, and ${histCount} history plays`;
+  if (revision && !confirm(`Replace the backup on the server with this file (${summary})?`)) return;
   upload.disabled = true;
   try {
-    let document;
-    try { document = JSON.parse(await file.text()); }
-    catch { throw new Error('Choose the JSON file exported by Blynx Music.'); }
     const response = await fetch(endpoint, {
       method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ revision, document }),
     });
@@ -74,6 +216,19 @@ input.addEventListener('change', async () => {
   finally { upload.disabled = false; }
 });
 
+deleteBtn.addEventListener('click', async () => {
+  if (!ready || !revision) return;
+  if (!confirm('Delete the Android backup stored on this server? Data on your phone will not be removed.')) return;
+  deleteBtn.disabled = true;
+  try {
+    const response = await fetch(endpoint, { method: 'DELETE' });
+    if (!response.ok) throw new Error('Could not delete the backup.');
+    revision = 0;
+    await refresh();
+  } catch (error) { status.textContent = error.message; }
+  finally { deleteBtn.disabled = false; }
+});
+
 if (signOut) {
   signOut.addEventListener('click', async () => {
     signOut.disabled = true;
@@ -81,6 +236,7 @@ if (signOut) {
       await fetch('/api/auth/logout', { method: 'POST' });
       ready = false;
       revision = 0;
+      viewer.hidden = true;
       await refresh();
     } catch (error) { status.textContent = error.message; }
     finally { signOut.disabled = false; }

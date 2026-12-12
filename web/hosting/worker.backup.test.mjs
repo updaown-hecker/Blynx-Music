@@ -72,4 +72,7 @@ test('supports reinstall restore, blocks stale replacement and refuses playlist 
   assert.equal((await fetch(endpoint, request('PUT', app, { revision: 1, document: invalid }))).status, 400);
   assert.equal((await fetch(endpoint, request('PUT', app, { revision: 1, document: backup }))).status, 200);
   assert.equal((await fetch(endpoint, request('PUT', owner, { revision: 1, document: backup }))).status, 409);
+  assert.equal((await fetch(endpoint, request('DELETE', { ...owner, origin: 'https://other.invalid' }))).status, 403);
+  assert.equal((await fetch(endpoint, request('DELETE', owner))).status, 200);
+  assert.equal((await fetch(endpoint, request('GET', owner))).status, 404);
 });

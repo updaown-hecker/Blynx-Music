@@ -133,9 +133,14 @@ async function androidBackup(request, url, db) {
         'x-content-type-options': 'nosniff' },
     });
   }
-  if (request.method === 'DELETE' && device) {
-    await db.prepare('DELETE FROM android_backup_devices WHERE token_hash = ?').bind(key).run();
-    return json({ disconnected: true });
+  if (request.method === 'DELETE') {
+    if (device) {
+      await db.prepare('DELETE FROM android_backup_devices WHERE token_hash = ?').bind(key).run();
+      return json({ disconnected: true });
+    }
+    if (!sameOrigin) return json({ error: 'Same-origin request required' }, 403);
+    await db.prepare('DELETE FROM android_backups WHERE owner = ?').bind(owner).run();
+    return json({ deleted: true });
   }
   if (request.method !== 'PUT') return json({ error: 'Method unavailable' }, 405);
   if ((!device && !sameOrigin) || !request.headers.get('content-type')?.startsWith('application/json')) {

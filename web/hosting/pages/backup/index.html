@@ -8,27 +8,78 @@
   <link rel="stylesheet" href="/style.css">
   <script type="module" src="/backup/backup.js"></script>
   <title>Android backup · Blynx Music</title>
+  <style>
+    [hidden] { display: none !important; }
+    .backup-card { margin: 2.5rem auto; max-width: 48rem; padding: clamp(1.25rem, 4vw, 2.5rem); }
+    .backup-card h1 { font-size: clamp(1.6rem, 3.5vw, 2.1rem); letter-spacing: -.04em; margin-bottom: .5rem; }
+    .backup-status { margin-top: .75rem; color: var(--text); font-weight: 550; }
+    .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 10px; margin: 1.5rem 0; }
+    .stat-tile { padding: 14px 16px; border-radius: 16px; border: 1px solid var(--line); background: #0f0f13; }
+    .stat-value { font-size: 1.5rem; font-weight: 780; letter-spacing: -.04em; color: var(--text); }
+    .stat-label { font-size: .82rem; color: var(--soft); margin-top: 2px; }
+    .backup-sections { display: grid; gap: 10px; margin-top: 1.25rem; }
+    .backup-list { list-style: none; margin: 0; padding: 0 20px 16px; display: grid; gap: 8px; max-height: 22rem; overflow-y: auto; }
+    .backup-item { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; padding: 8px 12px; border-radius: 12px; background: #0d0d11; border: 1px solid #ffffff0e; font-size: .9rem; }
+    .backup-item-main { min-width: 0; }
+    .backup-item-title { color: var(--text); font-weight: 600; word-break: break-word; }
+    .backup-item-sub { color: var(--soft); font-size: .82rem; word-break: break-word; }
+    .backup-item-meta { color: var(--soft); font-size: .8rem; white-space: nowrap; }
+    .playlist-group { padding: 0 20px 16px; display: grid; gap: 8px; }
+    .playlist-group details { margin-top: 0; background: #0d0d11; }
+    .playlist-group summary { padding: 12px 16px; font-size: .94rem; }
+    .json-preview { margin: 0 20px 18px; padding: 14px; border-radius: 12px; background: #09090c; border: 1px solid var(--line); color: var(--muted); font: .8rem/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; max-height: 20rem; overflow: auto; white-space: pre-wrap; word-break: break-word; }
+    .button.danger { border-color: #ff647f55; color: #ff99aa; }
+    .button.danger:hover { background: #ff647f22; border-color: #ff647f99; }
+    .backup-note { margin-top: 1.5rem; font-size: .88rem; color: var(--soft); }
+  </style>
 </head>
 <body>
   <header class="header"><div class="wrap nav"><a class="brand" href="/"><img src="/mark.svg" width="34" height="34" alt="">Blynx Music</a></div></header>
   <main class="wrap">
-    <section class="card detail" style="margin:3rem auto;max-width:42rem;padding:clamp(1rem,4vw,2.5rem)">
+    <section class="card backup-card">
       <h1>Android backup</h1>
-      <p>Save your Blynx Music settings, playlists, likes and listening history to your account.</p>
-      <p id="status" role="status">Checking your account…</p>
-      <a class="button primary" id="sign-in" href="/api/auth/google/start" target="_top" hidden>Sign in with Google</a>
-      <button class="button primary" id="connect" type="button" hidden>Connect Android</button>
+      <p>Save, inspect, import and restore your Blynx Music settings, playlists, likes and listening history.</p>
+      <p id="status" class="backup-status" role="status">Checking your account…</p>
+      <a class="button primary" id="sign-in" href="/api/auth/google/start" target="_top" hidden style="margin-top:1rem">Sign in with Google</a>
+      <button class="button primary" id="connect" type="button" hidden style="margin-top:1rem">Connect Android</button>
       <div id="files" hidden>
         <div class="actions" style="margin:1.25rem 0">
-          <a class="button" id="download" href="/api/android-backup" download hidden>Download backup</a>
-          <button class="button" id="upload" type="button">Upload Android export</button>
+          <a class="button primary" id="download" href="/api/android-backup" download hidden>Download backup (.json)</a>
+          <button class="button" id="upload" type="button">Import Android export (.json)</button>
+          <button class="button danger" id="delete-backup" type="button" hidden>Delete backup</button>
           <button class="button" id="sign-out" type="button">Sign out</button>
         </div>
         <input id="export-file" type="file" accept=".json,application/json" hidden>
-        <p>On your phone, use <strong>Settings → Export data</strong> to create a file or <strong>Import data</strong> to restore one.</p>
+
+        <div id="viewer" hidden>
+          <div class="stats-grid" id="stats"></div>
+          <div class="backup-sections">
+            <details id="playlists-section">
+              <summary id="playlists-summary">Playlists</summary>
+              <div class="playlist-group" id="playlists-list"></div>
+            </details>
+            <details id="liked-section">
+              <summary id="liked-summary">Liked songs</summary>
+              <ul class="backup-list" id="liked-list"></ul>
+            </details>
+            <details id="saved-section">
+              <summary id="saved-summary">Saved albums &amp; lists</summary>
+              <ul class="backup-list" id="saved-list"></ul>
+            </details>
+            <details id="history-section">
+              <summary id="history-summary">Recent listening history</summary>
+              <ul class="backup-list" id="history-list"></ul>
+            </details>
+            <details id="raw-section">
+              <summary>Raw backup JSON</summary>
+              <pre class="json-preview" id="raw-json"></pre>
+            </details>
+          </div>
+        </div>
+
+        <p class="backup-note">On your phone, open <strong>Settings → Cloud backup</strong> to back up or restore directly from this server, or use <strong>Settings → Export data</strong> / <strong>Import data</strong> with the downloaded JSON file.</p>
       </div>
     </section>
   </main>
-  <style>[hidden]{display:none!important}</style>
 </body>
 </html>

@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <link rel="icon" href="/mark.svg">
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/signin.js"></script>
+  <title>Sign in · Blynx Music</title>
+  <style>
+    [hidden] { display: none !important; }
+    .auth-card { margin: 3rem auto; max-width: 28rem; padding: clamp(1.25rem, 4vw, 2.25rem); }
+    .auth-card h1 { font-size: clamp(1.6rem, 3.5vw, 2rem); letter-spacing: -.04em; margin-bottom: .5rem; }
+    .auth-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 4px; margin: 1.25rem 0 1.5rem; border-radius: 999px; border: 1px solid var(--line); background: #0f0f13; }
+    .auth-tab { min-height: 40px; border: 0; border-radius: 999px; background: transparent; color: var(--muted); font: inherit; font-weight: 650; font-size: .92rem; cursor: pointer; transition: background-color .15s, color .15s; }
+    .auth-tab[aria-selected="true"] { background: #ffffff18; color: var(--text); }
+    .auth-form { display: grid; gap: 1rem; }
+    .field { display: grid; gap: .4rem; }
+    .field label { font-size: .9rem; font-weight: 600; color: var(--text); }
+    .input-wrap { position: relative; display: flex; align-items: center; }
+    .field input { width: 100%; min-height: 46px; padding: 10px 14px; border-radius: 14px; border: 1px solid var(--line); background: #0c0c10; color: var(--text); font: inherit; font-size: 1rem; }
+    .field input:focus-visible { outline: 2px solid var(--peach); outline-offset: 2px; border-color: var(--peach); }
+    .input-wrap input { padding-right: 4.5rem; }
+    .toggle-pw { position: absolute; right: 8px; min-height: 32px; padding: 0 10px; border: 1px solid var(--line); border-radius: 999px; background: #1a1a22; color: var(--muted); font: inherit; font-size: .8rem; font-weight: 600; cursor: pointer; }
+    .toggle-pw:hover { color: var(--text); border-color: #ffffff44; }
+    .hint { font-size: .84rem; color: var(--soft); }
+    .auth-message { min-height: 1.4em; margin-top: 1rem; font-size: .92rem; color: var(--peach); }
+    .auth-message.ok { color: var(--muted); }
+    .auth-submit { width: 100%; margin-top: .25rem; cursor: pointer; font: inherit; }
+    .signed-in-box { display: grid; gap: 1rem; margin-top: 1.25rem; }
+  </style>
+</head>
+<body>
+  <header class="header">
+    <div class="wrap nav">
+      <a class="brand" href="/"><img src="/mark.svg" width="34" height="34" alt="">Blynx Music</a>
+    </div>
+  </header>
+  <main class="wrap">
+    <section class="card auth-card">
+      <h1 id="auth-heading">Sign in to Blynx Music</h1>
+      <p>Use your Blynx account for Android cloud backups and web player sync.</p>
+
+      <div id="signed-in-panel" class="signed-in-box" hidden>
+        <p id="signed-in-label"></p>
+        <div class="actions">
+          <a class="button primary" id="continue-link" href="/backup/">Continue</a>
+          <button class="button" id="sign-out" type="button">Sign out</button>
+        </div>
+      </div>
+
+      <div id="auth-panel">
+        <div class="auth-tabs" role="tablist" aria-label="Account action">
+          <button class="auth-tab" id="tab-signin" type="button" role="tab" aria-selected="true" aria-controls="signin-form">Sign in</button>
+          <button class="auth-tab" id="tab-signup" type="button" role="tab" aria-selected="false" aria-controls="signup-form">Create account</button>
+        </div>
+
+        <form id="signin-form" class="auth-form" method="post" action="/api/auth/login">
+          <div class="field">
+            <label for="signin-email">Email</label>
+            <input id="signin-email" name="email" type="email" autocomplete="username" inputmode="email" spellcheck="false" required>
+          </div>
+          <div class="field">
+            <label for="signin-password">Password</label>
+            <div class="input-wrap">
+              <input id="signin-password" name="password" type="password" autocomplete="current-password" required>
+              <button class="toggle-pw" type="button" data-toggle-for="signin-password" aria-label="Show password" aria-pressed="false">Show</button>
+            </div>
+          </div>
+          <button class="button primary auth-submit" type="submit">Sign in</button>
+        </form>
+
+        <form id="signup-form" class="auth-form" method="post" action="/api/auth/signup" hidden>
+          <div class="field">
+            <label for="signup-email">Email</label>
+            <input id="signup-email" name="email" type="email" autocomplete="username" inputmode="email" spellcheck="false" required>
+          </div>
+          <div class="field">
+            <label for="signup-password">Password</label>
+            <div class="input-wrap">
+              <input id="signup-password" name="password" type="password" autocomplete="new-password" minlength="8" maxlength="128" aria-describedby="password-constraints" required>
+              <button class="toggle-pw" type="button" data-toggle-for="signup-password" aria-label="Show password" aria-pressed="false">Show</button>
+            </div>
+            <span id="password-constraints" class="hint">At least 8 characters.</span>
+          </div>
+          <button class="button primary auth-submit" type="submit">Create account</button>
+        </form>
+      </div>
+
+      <p id="message" class="auth-message" role="status" aria-live="polite"></p>
+    </section>
+  </main>
+</body>
+</html>

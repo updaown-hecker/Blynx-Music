@@ -5,6 +5,7 @@ const connect = document.querySelector('#connect');
 const files = document.querySelector('#files');
 const download = document.querySelector('#download');
 const upload = document.querySelector('#upload');
+const signOut = document.querySelector('#sign-out');
 const input = document.querySelector('#export-file');
 const tokenHash = location.hash.slice(1);
 const linking = /^[a-f0-9]{64}$/.test(tokenHash);
@@ -15,17 +16,23 @@ async function refresh() {
   const response = await fetch(endpoint + '/meta', { cache: 'no-store' });
   if (response.status === 401) {
     status.textContent = 'Sign in to access your backups or connect your Android app.';
-    signIn.href = '/signin-with-chatgpt?return_to=' + encodeURIComponent('/backup/' + (linking ? '#' + tokenHash : ''));
+    signIn.href = '/signin?return_to=' + encodeURIComponent('/backup/' + (linking ? '#' + tokenHash : ''));
     signIn.hidden = false;
+    connect.hidden = true;
+    files.hidden = true;
     return;
   }
   if (!response.ok) throw new Error('Backups are temporarily unavailable.');
   const meta = await response.json();
   revision = meta.revision;
   ready = true;
+  signIn.hidden = true;
+  const accountText = meta.accountLabel ? ` (${meta.accountLabel})` : '';
   status.textContent = linking
     ? 'Connect to ' + (meta.accountLabel || 'your signed-in account') + ' only if you opened this page from Blynx Music settings.'
-    : meta.savedAt ? 'Last backup: ' + new Date(meta.savedAt).toLocaleString() : 'This account has no Android backup yet.';
+    : meta.savedAt
+      ? 'Last backup' + accountText + ': ' + new Date(meta.savedAt).toLocaleString()
+      : 'This account' + accountText + ' has no Android backup yet.';
   connect.hidden = !linking;
   files.hidden = linking;
   download.hidden = !revision;
@@ -66,5 +73,18 @@ input.addEventListener('change', async () => {
   } catch (error) { status.textContent = error.message; }
   finally { upload.disabled = false; }
 });
+
+if (signOut) {
+  signOut.addEventListener('click', async () => {
+    signOut.disabled = true;
+    try {
+      await fetch('/api/auth/logout', { method: 'POST' });
+      ready = false;
+      revision = 0;
+      await refresh();
+    } catch (error) { status.textContent = error.message; }
+    finally { signOut.disabled = false; }
+  });
+}
 
 refresh().catch(error => { status.textContent = error.message; });

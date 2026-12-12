@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { execFile } from 'node:child_process';
 import { DatabaseSync } from 'node:sqlite';
 import { createWorker } from '../hosting/worker.mjs';
+import { createAuth, requestOrigin } from './auth.mjs';
 
 const base = fileURLToPath(new URL('.', import.meta.url));
 const data = resolve(process.env.BLYNX_DATA || '/data');
@@ -22,14 +23,22 @@ const DB = { prepare(sql) {
   const stmt = db.prepare(sql);
   return { bind: (...values) => ({ first: () => stmt.get(...values), run: () => ({ meta: stmt.run(...values) }) }) };
 } };
+const auth = createAuth(db);
 
 async function api(req, res, url) {
-  // Never pass client-supplied ChatGPT identity headers to the worker.
+  if (url.pathname.startsWith('/api/auth/')) return auth.handle(req, res, url);
+  // Never pass client-supplied identity headers to the worker.
   const headers = new Headers();
   for (const key of ['origin', 'content-type', 'x-blynx-backup-key']) {
     if (req.headers[key]) headers.set(key, req.headers[key]);
   }
-  if (accounts && req.headers['x-blynx-user']) headers.set('oai-authenticated-user-id', req.headers['x-blynx-user']);
+  const sessionUser = auth.authenticate(req);
+  if (sessionUser) {
+    headers.set('oai-authenticated-user-id', sessionUser.id);
+    headers.set('oai-authenticated-user-email', sessionUser.email);
+  } else if (accounts && req.headers['x-blynx-user']) {
+    headers.set('oai-authenticated-user-id', req.headers['x-blynx-user']);
+  }
   const body = ['POST','PUT'].includes(req.method) ? Readable.toWeb(req) : undefined;
   const result = await worker.fetch(new Request(url, { method: req.method, headers, body, duplex: 'half' }), { DB });
   res.writeHead(result.status, Object.fromEntries(result.headers));
@@ -62,7 +71,8 @@ async function route(req, res) {
   res.setHeader('Cache-Control', 'no-store');
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Referrer-Policy', 'no-referrer');
-  const url = new URL(origin + req.url);
+  if (!req.url || !req.url.startsWith('/') || req.url.startsWith('//')) return res.writeHead(400).end();
+  const url = new URL(requestOrigin(req, origin) + req.url);
   let path;
   try { path = decodeURIComponent(url.pathname); } catch { return res.writeHead(400).end(); }
   if (!path.startsWith('/') || /[\\\x00-\x1f]/.test(path) || path.split('/').includes('..')) return res.writeHead(400).end();
@@ -89,8 +99,11 @@ async function route(req, res) {
   }
   if (path === '/LICENSE') return serve(req, res, join(base, '../../LICENSE'));
   if (/^\/(player|devices|together|pair|remote|backup)$/.test(path)) return res.writeHead(308, { Location: path + '/' + url.search }).end();
-  if (path === '/signin-with-chatgpt' || (!accounts && /^\/backup\/(index.html)?$/.test(path))) {
-    return res.writeHead(200, {'Content-Type':'text/plain; charset=utf-8'}).end('Account sign-in is not configured on this server. For a local Android backup, use Settings → Export data.');
+  if (path === '/signin-with-chatgpt') {
+    return res.writeHead(302, { Location: '/signin' + url.search }).end();
+  }
+  if (path === '/signin' || path === '/signin/') {
+    return serve(req, res, join(base, 'public/signin.html'));
   }
   if (path.endsWith('/')) path += 'index.html';
   let root = resolve(base, 'public');
@@ -112,4 +125,4 @@ function refresh() {
     setTimeout(refresh, 600000);
   });
 }
-refresh();
+if (process.env.BLYNX_SKIP_SYNC !== '1') refresh();

@@ -18,10 +18,10 @@ tag = manifest['tag_name']
 assert re.fullmatch(r'v\d+\.\d+\.\d+', tag)
 assert tag in read('/').decode()
 assert manifest['versionCode'] >= 115
-for page in ['/', '/player/', '/devices/', '/pair/', '/together/', '/remote/']:
+for page in ['/', '/player/', '/devices/', '/pair/', '/together/', '/remote/', '/backup/', '/signin']:
     html = read(page).decode()
     for path in re.findall(r'(?:src|href)="(/[^"#]*)"', html):
-        if not path.startswith('/downloads/'):
+        if not path.startswith(('/downloads/', '/api/')):
             assert read(path), path
 assert json.loads(read('/.well-known/assetlinks.json'))[0]['target']['package_name'] == 'vip.blynx.music'
 sums = read('/downloads/android/SHA256SUMS.txt').decode().splitlines()

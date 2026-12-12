@@ -29,9 +29,11 @@ On boot and ten minutes after each check the server reads the last 100 GitHub re
 
 Allow roughly 130 MB per release plus temporary space. The `blynx-data` Docker volume persists across restarts and rebuilds. Monitor disk use: historical versions are kept for pending app updates. Back it up; never run `docker compose down -v` unless you intend to erase it. For website code changes only, run `git pull --ff-only && docker compose up -d --build`. No redeploy is needed for new Android releases.
 
-## Account migration
+## Accounts and migration
 
-ChatGPT Sites identity and stored backups **do not migrate** with the static files. Before switching, export account data and ask users to save local Android exports. Web playback, device links and updates work without account integration. Cloud sync and backup login are unavailable by default. The existing worker APIs use a new local SQLite database. If using a trusted authentication proxy, implement `/signin-with-chatgpt` at the proxy, set `TRUST_AUTH_PROXY=1` in the service environment only after the proxy strips all incoming `X-Blynx-User` headers and injects a stable verified user ID for authenticated sessions. Never expose that backend directly. Keep public Android updater and device-key requests accessible without browser login. Importing old records and mapping account IDs is a separate migration.
+Self-hosted Blynx accounts (`/signin`, with `/signin-with-chatgpt` redirecting to `/signin`) are built in and stored in `accounts.sqlite` inside the data directory (`BLYNX_DATA`), powering Android Cloud Backup (`/backup/`) and Web Sync (`/api/blynx-sync/...`). Passwords use per-user salted `scrypt` hashes, and browser sessions use `HttpOnly`, `SameSite=Lax` cookies (`__Host-blynx_session` with `Secure` over HTTPS).
+
+Prior ChatGPT Sites identities and stored backups **do not migrate** automatically; users can create a Blynx account and upload any exported Android backup JSON on `/backup/`. Keep public Android updater and device-key requests accessible without browser login.
 
 ## Alternative: existing root PM2 service (Ubuntu, no Docker)
 

@@ -93,6 +93,20 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+        // When the first frame actually reached the screen, counted from the
+        // process's own start: with the onCreate line, a slow launch can be
+        // told apart from a slow first composition or draw.
+        val decor = window.decorView
+        decor.viewTreeObserver.addOnDrawListener(object : android.view.ViewTreeObserver.OnDrawListener {
+            private var logged = false
+            override fun onDraw() {
+                if (logged) return
+                logged = true
+                val ms = android.os.SystemClock.uptimeMillis() - android.os.Process.getStartUptimeMillis()
+                if (ms >= 700) com.opentune.data.AppLog.add('I', "Startup", "first frame drawn ${ms}ms after process start")
+                decor.post { decor.viewTreeObserver.removeOnDrawListener(this) }
+            }
+        })
     }
 
     override fun onStart() {

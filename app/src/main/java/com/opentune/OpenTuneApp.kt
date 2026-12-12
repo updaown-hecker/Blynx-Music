@@ -14,6 +14,7 @@ import com.opentune.data.MusicRepository
 import com.opentune.data.settings.AppSettings
 import com.opentune.data.subsonic.Subsonic
 import com.opentune.ui.settings.AndroidCloudBackupWorker
+import kotlinx.coroutines.launch
 import okio.Path.Companion.toOkioPath
 
 class OpenTuneApp : Application(), SingletonImageLoader.Factory {
@@ -76,6 +77,41 @@ class OpenTuneApp : Application(), SingletonImageLoader.Factory {
         if (startupMs >= 150) {
             com.opentune.data.AppLog.add('I', "Startup", "onCreate ${startupMs}ms (Core.init ${coreMs}ms) on this launch")
         }
+        watchMainThread()
+    }
+
+    /**
+     * For the first two minutes after a cold start, notices when the main
+     * thread stops answering. A report of "the app was stuck for a minute"
+     * then says whether the UI thread really was blocked and when, rather
+     * than leaving it to be guessed from slow network work or from the app
+     * not being on screen yet. A pause of half a second is logged; a normal
+     * frame is a few milliseconds, so these are rare.
+     */
+    private fun watchMainThread() {
+        // Not under Robolectric: its paused looper would treat the ticks as pending work.
+        if (android.os.Build.FINGERPRINT.equals("robolectric", ignoreCase = true)) return
+        val began = android.os.SystemClock.uptimeMillis()
+        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main.immediate).launch {
+            var expected = android.os.SystemClock.uptimeMillis() + TICK_MS
+            while (android.os.SystemClock.uptimeMillis() - began < WATCH_MS) {
+                kotlinx.coroutines.delay(TICK_MS)
+                val now = android.os.SystemClock.uptimeMillis()
+                val late = now - expected
+                if (late >= 500) {
+                    com.opentune.data.AppLog.add(
+                        'W', "Startup",
+                        "main thread paused ${late}ms, ${(now - began) / 1000.0}s after process start",
+                    )
+                }
+                expected = now + TICK_MS
+            }
+        }
+    }
+
+    private companion object {
+        const val TICK_MS = 250L
+        const val WATCH_MS = 120_000L
     }
 
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {

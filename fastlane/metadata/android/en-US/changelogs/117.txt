@@ -1,0 +1,1 @@
+• Export diagnostics now records when the app's main thread paused, and how long the first screen took after opening, so a slow launch can be pinned down instead of guessed at.

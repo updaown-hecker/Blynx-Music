@@ -12,7 +12,7 @@
     "autorestart": true,
     "restart_delay": 3000,
     "env": {
-      "HOST": "127.0.0.1",
+      "HOST": "0.0.0.0",
       "PORT": "8188",
       "BLYNX_DATA": "/opt/blynx-music-data",
       "HOME": "/home/blynx",

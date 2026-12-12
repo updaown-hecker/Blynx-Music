@@ -35,7 +35,7 @@ ChatGPT Sites identity and stored backups **do not migrate** with the static fil
 
 ## Alternative: existing root PM2 service (Ubuntu, no Docker)
 
-Use this **instead of** Compose. The supplied JSON assumes an existing `blynx` user/group, `/usr/bin/node` (22.23+ or 24), Python 3.11+, and an enabled `pm2-root` service. The root manager starts a single unprivileged site process. Keep port 8188 behind a reverse proxy on this host.
+Use this **instead of** Compose. The supplied JSON assumes an existing `blynx` user/group, `/usr/bin/node` (22.23+ or 24), Python 3.11+, and an enabled `pm2-root` service. The root manager starts a single unprivileged site process. PM2 listens on `0.0.0.0:8188`. For Cloudflare Tunnel use `http://192.168.4.72:8188` from another LAN machine or `http://127.0.0.1:8188` on the same host. Restrict inbound 8188 to trusted hosts; do not forward it on the router. Keep `TRUST_AUTH_PROXY` disabled on a LAN-accessible origin.
 
 For a fresh installation, clone the repository to `/opt/Blynx-Music` as `blynx`, create `/opt/blynx-music-data` owned by `blynx` with mode 700, and build `web/app/dist` as that user using the commands in `web/README.md`. If the site and its web build are already staged, skip that step. On the server:
 

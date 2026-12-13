@@ -19,11 +19,18 @@
     .stat-label { font-size: .82rem; color: var(--soft); margin-top: 2px; }
     .backup-sections { display: grid; gap: 10px; margin-top: 1.25rem; }
     .backup-list { list-style: none; margin: 0; padding: 0 20px 16px; display: grid; gap: 8px; max-height: 22rem; overflow-y: auto; }
-    .backup-item { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; padding: 8px 12px; border-radius: 12px; background: #0d0d11; border: 1px solid #ffffff0e; font-size: .9rem; }
-    .backup-item-main { min-width: 0; }
+    .backup-item { display: flex; justify-content: space-between; gap: 12px; align-items: center; padding: 8px 12px; border-radius: 12px; background: #0d0d11; border: 1px solid #ffffff0e; font-size: .9rem; }
+    .backup-item-main { min-width: 0; flex: 1; }
     .backup-item-title { color: var(--text); font-weight: 600; word-break: break-word; }
     .backup-item-sub { color: var(--soft); font-size: .82rem; word-break: break-word; }
+    .backup-item-right { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
     .backup-item-meta { color: var(--soft); font-size: .8rem; white-space: nowrap; }
+    .mini-btn { padding: 4px 10px; border-radius: 999px; border: 1px solid var(--line); background: transparent; color: var(--soft); font-size: .78rem; cursor: pointer; }
+    .mini-btn:hover { color: var(--text); border-color: #ffffff44; background: #ffffff0e; }
+    .mini-btn.danger:hover { color: #ff99aa; border-color: #ff647f88; background: #ff647f1c; }
+    .new-playlist-form { display: flex; gap: 8px; flex-wrap: wrap; padding: 0 20px 12px; }
+    .new-playlist-form input { flex: 1; min-width: 180px; padding: 9px 14px; border-radius: 999px; border: 1px solid var(--line); background: #0d0d11; color: var(--text); font: inherit; font-size: .9rem; }
+    .playlist-bar { display: flex; gap: 8px; flex-wrap: wrap; padding: 0 20px 10px; }
     .playlist-group { padding: 0 20px 16px; display: grid; gap: 8px; }
     .playlist-group details { margin-top: 0; background: #0d0d11; }
     .playlist-group summary { padding: 12px 16px; font-size: .94rem; }
@@ -37,14 +44,15 @@
   <header class="header"><div class="wrap nav"><a class="brand" href="/"><img src="/mark.svg" width="34" height="34" alt="">Blynx Music</a></div></header>
   <main class="wrap">
     <section class="card backup-card">
-      <h1>Android backup</h1>
-      <p>Save, inspect, import and restore your Blynx Music settings, playlists, likes and listening history.</p>
+      <h1>Synced library &amp; backup</h1>
+      <p>View, edit, import and restore your Blynx Music playlists, likes, listening history and settings. Edits made here sync automatically to your connected Android devices.</p>
       <p id="status" class="backup-status" role="status">Checking your account…</p>
       <a class="button primary" id="sign-in" href="/api/auth/google/start" target="_top" hidden style="margin-top:1rem">Sign in with Google</a>
       <button class="button primary" id="connect" type="button" hidden style="margin-top:1rem">Connect Android</button>
       <div id="files" hidden>
         <div class="actions" style="margin:1.25rem 0">
-          <a class="button primary" id="download" href="/api/android-backup" download hidden>Download backup (.json)</a>
+          <button class="button primary" id="sync-refresh" type="button">Refresh sync</button>
+          <a class="button" id="download" href="/api/android-backup" download hidden>Download backup (.json)</a>
           <button class="button" id="upload" type="button">Import Android export (.json)</button>
           <button class="button danger" id="delete-backup" type="button" hidden>Delete backup</button>
           <button class="button" id="sign-out" type="button">Sign out</button>
@@ -54,8 +62,12 @@
         <div id="viewer" hidden>
           <div class="stats-grid" id="stats"></div>
           <div class="backup-sections">
-            <details id="playlists-section">
+            <details id="playlists-section" open>
               <summary id="playlists-summary">Playlists</summary>
+              <form class="new-playlist-form" id="new-playlist-form">
+                <input id="new-playlist-name" type="text" maxlength="100" placeholder="New playlist name…" aria-label="New playlist name">
+                <button class="button" type="submit">Create playlist</button>
+              </form>
               <div class="playlist-group" id="playlists-list"></div>
             </details>
             <details id="liked-section">

@@ -76,6 +76,7 @@ object LikedSync {
                 if (lastOwner == account && now - lastRun < MIN_INTERVAL_MS) return@launch
                 _status.value = Status(running = true)
                 try {
+                    LibraryStore.awaitReady()
                     val changed = reconcile(account)
                     lastOwner = account
                     lastRun = System.currentTimeMillis()

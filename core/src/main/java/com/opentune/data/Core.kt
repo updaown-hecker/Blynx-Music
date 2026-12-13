@@ -43,7 +43,7 @@ object Core {
         com.opentune.data.addons.AddonStore.init(app)
         com.opentune.data.addons.AddonOutput.init(app)
         com.opentune.data.addons.AddonStore.onChanged = com.opentune.data.lossless.ExternalStreams::retryLookups
-        History.init(app)
+        History.init(app, async = true)
         com.opentune.data.history.ListenedCollections.init(app)
         com.opentune.data.covers.ArtistPhotos.init(app)
         com.opentune.data.metadata.ArtistGenres.init(app)
@@ -80,7 +80,7 @@ object Core {
         com.opentune.data.spotify.SpotifySync.init(app)
         AutoEq.init(app)
         com.opentune.data.library.LibraryArtwork.init(app)
-        LibraryStore.init(app)
+        LibraryStore.init(app, async = true)
         Downloads.init(app)
         if (phone) com.opentune.data.download.SmartDownloads.init(app)
         com.opentune.data.download.DownloadedLists.init(app)

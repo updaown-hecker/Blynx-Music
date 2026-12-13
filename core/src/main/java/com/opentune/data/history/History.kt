@@ -8,14 +8,17 @@ import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
@@ -78,31 +81,66 @@ object History {
     /** Newest first. */
     val records: StateFlow<List<PlayRecord>> = _records.asStateFlow()
 
+    private val _ready = MutableStateFlow(false)
+    /** True once the file on disk has been read. */
+    val ready: StateFlow<Boolean> = _ready.asStateFlow()
+
     private var saved: com.opentune.data.SavedFile? = null
+    @Volatile private var loadJob: Job? = null
+    private var saverJob: Job? = null
+
+    /** Waits until the initial disk read has finished. */
+    suspend fun awaitReady() { ready.first { it } }
+
+    private fun awaitLoadedBlocking() {
+        val job = loadJob ?: return
+        if (job.isActive) runBlocking { job.join() }
+    }
 
     @OptIn(FlowPreview::class)
-    fun init(context: Context) {
+    fun init(context: Context, async: Boolean = false) {
+        loadJob?.cancel()
+        saverJob?.cancel()
         val f = File(context.filesDir, "history.json")
         file = f
         val store = com.opentune.data.SavedFile(f, "History").also { saved = it }
-        // History that won't read is kept aside, never saved over with an empty list.
-        _records.value = store.read(emptyList()) { json.decodeFromString(serializer, it) }
-        scope.launch {
-            _records.drop(1).onEach { store.dirty = true }.debounce(1_500).collect { list ->
-                runCatching { store.write(json.encodeToString(serializer, list)) }
-                    .onFailure { Log.w("History", "Couldn't save history", it) }
+        _ready.value = false
+        fun finishLoad() {
+            // History that won't read is kept aside, never saved over with an empty list.
+            val loaded = store.read(emptyList()) { json.decodeFromString(serializer, it) }
+            synchronized(this@History) {
+                _records.value = loaded
+                _ready.value = true
             }
+            saverJob = scope.launch {
+                _records.drop(1).onEach { store.dirty = true }.debounce(1_500).collect { list ->
+                    runCatching { store.write(json.encodeToString(serializer, list)) }
+                        .onFailure { Log.w("History", "Couldn't save history", it) }
+                }
+            }
+        }
+        if (async) {
+            loadJob = scope.launch { finishLoad() }
+        } else {
+            loadJob = null
+            finishLoad()
         }
     }
 
     /** Saves at once a change still waiting for its save: the app is leaving the screen or closing. */
-    fun flush() { saved?.flushIfDirty { json.encodeToString(serializer, _records.value) } }
+    fun flush() {
+        awaitLoadedBlocking()
+        saved?.flushIfDirty { json.encodeToString(serializer, _records.value) }
+    }
 
     /** Records a listen and returns its key for [updateListened]. */
     fun record(song: Song, listenedMs: Long): Long {
+        awaitLoadedBlocking()
         val now = System.currentTimeMillis()
         val r = PlayRecord(song.videoId, song.title, song.artist, song.thumbnailUrl, song.durationText, song.albumName, now, listenedMs, song.isExplicit, song.artistId)
-        _records.value = (listOf(r) + _records.value).take(MAX_RECORDS)
+        synchronized(this) {
+            _records.value = (listOf(r) + _records.value).take(MAX_RECORDS)
+        }
         return now
     }
 
@@ -114,9 +152,12 @@ object History {
      * the day, so each is placed in order through its day.
      */
     fun mergeAccount(sections: List<Pair<String, List<Song>>>, now: Long = System.currentTimeMillis()) {
-        val added = accountListens(_records.value, sections, now)
-        if (added.isEmpty()) return
-        _records.value = (_records.value + added).sortedByDescending { it.playedAt }.take(MAX_RECORDS)
+        awaitLoadedBlocking()
+        synchronized(this) {
+            val added = accountListens(_records.value, sections, now)
+            if (added.isEmpty()) return
+            _records.value = (_records.value + added).sortedByDescending { it.playedAt }.take(MAX_RECORDS)
+        }
     }
 
     internal fun accountListens(existing: List<PlayRecord>, sections: List<Pair<String, List<Song>>>, now: Long): List<PlayRecord> {
@@ -158,11 +199,15 @@ object History {
     }
 
     fun updateListened(playedAt: Long, listenedMs: Long) {
-        _records.value = _records.value.map { if (it.playedAt == playedAt) it.copy(listenedMs = listenedMs) else it }
+        awaitLoadedBlocking()
+        synchronized(this) {
+            _records.value = _records.value.map { if (it.playedAt == playedAt) it.copy(listenedMs = listenedMs) else it }
+        }
     }
 
     fun clear() {
-        _records.value = emptyList()
+        awaitLoadedBlocking()
+        synchronized(this) { _records.value = emptyList() }
     }
 
     /** Each track once, most recent listen first. */
@@ -212,9 +257,15 @@ object History {
         )
     }
 
-    fun exportJson(): JsonElement = json.encodeToJsonElement(serializer, _records.value)
+    fun exportJson(): JsonElement {
+        awaitLoadedBlocking()
+        return json.encodeToJsonElement(serializer, _records.value)
+    }
 
     fun importJson(element: JsonElement) {
-        _records.value = json.decodeFromJsonElement(serializer, element).sortedByDescending { it.playedAt }.take(MAX_RECORDS)
+        awaitLoadedBlocking()
+        synchronized(this) {
+            _records.value = json.decodeFromJsonElement(serializer, element).sortedByDescending { it.playedAt }.take(MAX_RECORDS)
+        }
     }
 }

@@ -2,6 +2,7 @@ package com.opentune.ui.settings
 
 import android.content.Context
 import android.util.AtomicFile
+import com.opentune.data.backup.CloudSyncMerge
 import com.opentune.data.history.History
 import com.opentune.data.library.LibraryStore
 import com.opentune.data.settings.AppSettings
@@ -73,7 +74,9 @@ internal object AndroidCloudBackup {
         context: Context,
         allowUpload: Boolean = false,
         continueWhile: () -> Boolean = { true },
-    ): Boolean = operation {
+    ): Boolean = if (allowUpload) {
+        sync(context, continueWhile)
+    } else operation {
         if (!continueWhile()) throw BackupDeferred()
         val device = read(context)
         if (device == null) {
@@ -82,21 +85,118 @@ internal object AndroidCloudBackup {
         }
         val remote = meta(device) ?: return@operation true
         if (remote.revision == 0L || remote.revision == device.revision) {
-            if (allowUpload) upload(context, device, remote, skipUnchanged = true, continueWhile = continueWhile)
-            else status.value = Status(true, savedAt = remote.savedAt)
+            status.value = Status(true, savedAt = remote.savedAt)
         } else {
-            status.value = Status(true, savedAt = remote.savedAt, detail = "Restore this backup or choose to replace it with this device's data.")
+            status.value = Status(true, savedAt = remote.savedAt, detail = "Newer changes are on the server. Tap Sync now to merge.")
         }
         true
     } ?: false
 
+    /**
+     * Two-way merge sync between this device and the server: pulls remote edits,
+     * merges them with local edits using the last-synced base snapshot so neither
+     * side's additions or deletions are lost, and pushes back if anything changed.
+     */
+    suspend fun sync(
+        context: Context,
+        continueWhile: () -> Boolean = { true },
+    ): Boolean = operation {
+        if (!continueWhile()) throw BackupDeferred()
+        val initialDevice = read(context)
+        if (initialDevice == null) {
+            status.value = Status()
+            return@operation true
+        }
+        LibraryStore.awaitReady()
+        History.awaitReady()
+        var device: Device = initialDevice
+        for (attempt in 0 until 3) {
+            if (!continueWhile()) throw BackupDeferred()
+            val remote = meta(device) ?: return@operation true
+            if (remote.revision == 0L || remote.revision == device.revision) {
+                val uploaded = upload(context, device, remote, skipUnchanged = true, continueWhile = continueWhile)
+                if (uploaded != null) {
+                    writeBase(context, uploaded)
+                    return@operation true
+                }
+                if (status.value.detail?.contains("conflict", ignoreCase = true) == true ||
+                    status.value.detail?.contains("newer", ignoreCase = true) == true) {
+                    device = read(context) ?: return@operation true
+                    continue
+                }
+                return@operation true
+            }
+            // Remote has newer changes: download and 3-way merge.
+            val response = request(device, "GET", continueWhile = continueWhile)
+            if (response.code == 401) {
+                status.value = Status(detail = "The connection expired. Connect this device again.")
+                return@operation true
+            }
+            val remoteDoc = response.document ?: error("Could not download cloud data")
+            val remoteRev = response.revision ?: remote.revision
+            check(response.code == 200 && remoteDoc["version"]?.jsonPrimitive?.longOrNull == 1L)
+            val base = readBase(context)
+            val localState = SnapshotState()
+            val localDoc = snapshot(continueWhile)
+            val merged = CloudSyncMerge.merge(base, localDoc, remoteDoc)
+            val localChanged = merged != localDoc
+            if (localChanged) {
+                try {
+                    apply(merged)
+                } catch (failure: Exception) {
+                    apply(localDoc)
+                    throw failure
+                }
+                LibraryStore.flush()
+                History.flush()
+            }
+            val mergedDigest = sha(merged.toString())
+            if (merged == remoteDoc) {
+                val current = device.copy(revision = remoteRev, digest = mergedDigest)
+                write(context, current)
+                writeBase(context, merged)
+                lastCheckedSnapshot = current to SnapshotState()
+                status.value = Status(true, savedAt = remote.savedAt, detail = if (localChanged) "Synced changes from cloud." else null)
+                return@operation true
+            }
+            val payload = buildJsonObject {
+                put("revision", remoteRev)
+                put("document", merged)
+            }
+            val put = request(device, "PUT", document = payload, continueWhile = continueWhile)
+            when (put.code) {
+                200 -> {
+                    val saved = requireNotNull(put.document)
+                    val current = device.copy(revision = saved.getValue("revision").jsonPrimitive.long, digest = mergedDigest)
+                    write(context, current)
+                    writeBase(context, merged)
+                    lastCheckedSnapshot = current to (if (localChanged) SnapshotState() else localState)
+                    status.value = Status(true, savedAt = saved["savedAt"]?.jsonPrimitive?.longOrNull, detail = if (localChanged) "Merged and synced." else null)
+                    return@operation true
+                }
+                409 -> continue
+                413 -> {
+                    status.value = Status(true, savedAt = remote.savedAt, detail = "This backup exceeds the server's size limit.")
+                    return@operation true
+                }
+                else -> error("Could not save synced data")
+            }
+        }
+        status.value = status.value.copy(detail = "Sync had a conflict; will retry automatically.")
+        false
+    } ?: false
+
     suspend fun save(context: Context) = operation {
+        LibraryStore.awaitReady()
+        History.awaitReady()
         val device = read(context) ?: return@operation
         val remote = meta(device) ?: return@operation
-        upload(context, device, remote, skipUnchanged = false)
+        upload(context, device, remote, skipUnchanged = false)?.let { writeBase(context, it) }
     }
 
     suspend fun restore(context: Context) = operation {
+        LibraryStore.awaitReady()
+        History.awaitReady()
         val device = read(context) ?: return@operation
         val response = request(device, "GET")
         val doc = response.document ?: error("Could not download backup")
@@ -110,7 +210,10 @@ internal object AndroidCloudBackup {
             throw failure
         }
         LibraryStore.flush()
-        write(context, device.copy(revision = revision, digest = sha(snapshot().toString())))
+        History.flush()
+        val applied = snapshot()
+        write(context, device.copy(revision = revision, digest = sha(applied.toString())))
+        writeBase(context, applied)
         status.value = Status(true, savedAt = status.value.savedAt, detail = "Backup restored.")
     }
 
@@ -120,12 +223,13 @@ internal object AndroidCloudBackup {
         val response = request(device, "DELETE")
         check(response.code == 200 || response.code == 401)
         file(context).delete()
+        baseFile(context).delete()
         AndroidCloudBackupWorker.cancel(context)
         lastCheckedSnapshot = null
         status.value = Status()
     }
 
-    private suspend fun <T> operation(block: () -> T): T? = mutex.withLock {
+    private suspend fun <T> operation(block: suspend () -> T): T? = mutex.withLock {
         try {
             withContext(Dispatchers.IO) { block() }
         } catch (cancelled: CancellationException) {
@@ -133,7 +237,7 @@ internal object AndroidCloudBackup {
         } catch (_: BackupDeferred) {
             null
         } catch (_: Exception) {
-            status.value = status.value.copy(detail = "Cloud backup is temporarily unavailable. Your data is still on this device.")
+            status.value = status.value.copy(detail = "Cloud sync is temporarily unavailable. Your data is still on this device.")
             null
         }
     }
@@ -156,12 +260,12 @@ internal object AndroidCloudBackup {
         remote: Meta,
         skipUnchanged: Boolean,
         continueWhile: () -> Boolean = { true },
-    ) {
+    ): JsonObject? {
         if (!continueWhile()) throw BackupDeferred()
         val previous = lastCheckedSnapshot
         if (skipUnchanged && remote.revision > 0 && previous?.first == device && previous.second.isCurrent()) {
             status.value = Status(true, savedAt = remote.savedAt)
-            return
+            return null
         }
         val state = SnapshotState()
         val document = snapshot(continueWhile)
@@ -170,7 +274,7 @@ internal object AndroidCloudBackup {
         if (skipUnchanged && remote.revision > 0 && digest == device.digest) {
             lastCheckedSnapshot = device to state
             status.value = Status(true, savedAt = remote.savedAt)
-            return
+            return null
         }
         val payload = buildJsonObject {
             put("revision", remote.revision)
@@ -185,11 +289,13 @@ internal object AndroidCloudBackup {
                 write(context, current)
                 lastCheckedSnapshot = current to state
                 status.value = Status(true, savedAt = saved["savedAt"]?.jsonPrimitive?.longOrNull)
+                return document
             }
             409 -> status.value = Status(true, savedAt = remote.savedAt, detail = "Another device saved a newer backup. Restore it or confirm a replacement.")
             413 -> status.value = Status(true, savedAt = remote.savedAt, detail = "This backup exceeds the server's size limit.")
             else -> error("Could not save backup")
         }
+        return null
     }
 
     private fun snapshot(continueWhile: () -> Boolean = { true }): JsonObject = buildJsonObject {
@@ -252,6 +358,25 @@ internal object AndroidCloudBackup {
     }
 
     private fun file(context: Context) = AtomicFile(File(context.noBackupFilesDir, "blynx-backup-device.json"))
+
+    private fun baseFile(context: Context) = AtomicFile(File(context.noBackupFilesDir, "blynx-sync-base.json"))
+
+    private fun readBase(context: Context): JsonObject? {
+        val f = baseFile(context)
+        if (!f.baseFile.exists()) return null
+        return runCatching { Json.parseToJsonElement(f.readFully().decodeToString()).jsonObject }.getOrNull()
+    }
+
+    private fun writeBase(context: Context, doc: JsonObject) {
+        val f = baseFile(context)
+        val stream = f.startWrite()
+        try {
+            stream.write(doc.toString().encodeToByteArray())
+            f.finishWrite(stream)
+        } catch (failure: Exception) {
+            f.failWrite(stream)
+        }
+    }
 
     private fun read(context: Context): Device? {
         val file = file(context)

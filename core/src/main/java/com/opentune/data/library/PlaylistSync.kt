@@ -64,11 +64,12 @@ object PlaylistSync {
         scope.launch {
             AccountStore.signedIn.collect { signedIn ->
                 if (!signedIn) return@collect
+                LibraryStore.awaitReady()
                 forgetOtherAccounts()
                 flush()
             }
         }
-        scope.launch { AccountStore.account.collect { forgetOtherAccounts() } }
+        scope.launch { AccountStore.account.collect { LibraryStore.awaitReady(); forgetOtherAccounts() } }
     }
 
     /** Whether changes to playlist [id] are still waiting to be made on YouTube Music. */

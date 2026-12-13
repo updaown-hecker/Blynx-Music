@@ -3,6 +3,7 @@ const status = document.querySelector('#status');
 const signIn = document.querySelector('#sign-in');
 const connect = document.querySelector('#connect');
 const files = document.querySelector('#files');
+const syncRefresh = document.querySelector('#sync-refresh');
 const download = document.querySelector('#download');
 const upload = document.querySelector('#upload');
 const deleteBtn = document.querySelector('#delete-backup');
@@ -11,6 +12,8 @@ const input = document.querySelector('#export-file');
 const viewer = document.querySelector('#viewer');
 const statsEl = document.querySelector('#stats');
 const playlistsSummary = document.querySelector('#playlists-summary');
+const newPlaylistForm = document.querySelector('#new-playlist-form');
+const newPlaylistName = document.querySelector('#new-playlist-name');
 const playlistsList = document.querySelector('#playlists-list');
 const likedSummary = document.querySelector('#liked-summary');
 const likedList = document.querySelector('#liked-list');
@@ -23,7 +26,16 @@ const rawJson = document.querySelector('#raw-json');
 const tokenHash = location.hash.slice(1);
 const linking = /^[a-f0-9]{64}$/.test(tokenHash);
 let revision = 0;
+let currentDoc = null;
 let ready = false;
+let saving = false;
+
+function randomId() {
+  if (globalThis.crypto?.randomUUID) return crypto.randomUUID();
+  const bytes = new Uint8Array(16);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
+}
 
 function el(tag, className, text) {
   const node = document.createElement(tag);
@@ -32,17 +44,77 @@ function el(tag, className, text) {
   return node;
 }
 
-function makeTrackItem(title, sub, meta) {
+function miniBtn(label, onClick, danger = false) {
+  const btn = el('button', danger ? 'mini-btn danger' : 'mini-btn', label);
+  btn.type = 'button';
+  btn.addEventListener('click', onClick);
+  return btn;
+}
+
+function makeTrackItem(title, sub, meta, action) {
   const li = el('li', 'backup-item');
   const main = el('div', 'backup-item-main');
   main.append(el('div', 'backup-item-title', title || 'Untitled'));
   if (sub) main.append(el('div', 'backup-item-sub', sub));
   li.append(main);
-  if (meta) li.append(el('span', 'backup-item-meta', meta));
+  if (meta || action) {
+    const right = el('div', 'backup-item-right');
+    if (meta) right.append(el('span', 'backup-item-meta', meta));
+    if (action) right.append(action);
+    li.append(right);
+  }
   return li;
 }
 
+function emptyDoc() {
+  return {
+    app: 'Blynx Music',
+    version: 1,
+    settings: {},
+    library: { liked: [], playlists: [], disliked: [], savedLists: [], hiddenSongs: [], hiddenArtists: [], smartPlaylists: [] },
+    history: [],
+  };
+}
+
+async function saveEdit(mutator, doneMessage) {
+  if (!ready || saving) return;
+  saving = true;
+  try {
+    const next = structuredClone(currentDoc || emptyDoc());
+    if (!next.library || typeof next.library !== 'object') next.library = {};
+    if (!Array.isArray(next.library.playlists)) next.library.playlists = [];
+    if (!Array.isArray(next.library.liked)) next.library.liked = [];
+    if (!Array.isArray(next.library.savedLists)) next.library.savedLists = [];
+    if (!Array.isArray(next.history)) next.history = [];
+    if (!next.settings || typeof next.settings !== 'object') next.settings = {};
+    mutator(next);
+    const response = await fetch(endpoint, {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ revision, document: next }),
+    });
+    if (response.status === 409) {
+      await refresh();
+      status.textContent = 'Newer changes arrived from another device — refreshed. Please try that edit again.';
+      return;
+    }
+    if (!response.ok) throw new Error('Could not save changes.');
+    const saved = await response.json();
+    revision = saved.revision;
+    currentDoc = next;
+    download.hidden = !revision;
+    deleteBtn.hidden = !revision;
+    renderBackup(currentDoc);
+    status.textContent = `${doneMessage} (Synced at ${new Date(saved.savedAt).toLocaleTimeString()} — your phone will merge automatically.)`;
+  } catch (error) {
+    status.textContent = error.message;
+  } finally {
+    saving = false;
+  }
+}
+
 function renderBackup(doc) {
+  currentDoc = doc;
   const library = doc?.library && typeof doc.library === 'object' ? doc.library : {};
   const playlists = Array.isArray(library.playlists) ? library.playlists : [];
   const liked = Array.isArray(library.liked) ? library.liked : [];
@@ -66,18 +138,48 @@ function renderBackup(doc) {
   playlistsSummary.textContent = `Playlists (${playlists.length})`;
   playlistsList.replaceChildren();
   if (!playlists.length) {
-    playlistsList.append(el('p', 'backup-item-sub', 'No playlists in this backup.'));
+    playlistsList.append(el('p', 'backup-item-sub', 'No playlists yet. Create one above and it will sync to your phone.'));
   } else {
     for (const pl of playlists) {
       const songs = Array.isArray(pl?.songs) ? pl.songs : [];
       const details = document.createElement('details');
       details.append(el('summary', '', `${pl?.name || 'Untitled playlist'} (${songs.length} songs)`));
+      const bar = el('div', 'playlist-bar');
+      bar.append(
+        miniBtn('Rename', () => {
+          const nextName = prompt('Rename playlist:', pl?.name || '')?.trim();
+          if (!nextName || nextName === pl?.name) return;
+          void saveEdit(d => {
+            const target = d.library.playlists.find(p => p.id === pl.id);
+            if (target) target.name = nextName;
+          }, `Renamed playlist to “${nextName}”.`);
+        }),
+        miniBtn('Delete playlist', () => {
+          if (!confirm(`Delete playlist “${pl?.name || 'Untitled'}” from your synced library?`)) return;
+          void saveEdit(d => {
+            d.library.playlists = d.library.playlists.filter(p => p.id !== pl.id);
+          }, `Deleted playlist “${pl?.name || 'Untitled'}”.`);
+        }, true),
+      );
+      details.append(bar);
       const ul = el('ul', 'backup-list');
       if (!songs.length) {
         ul.append(makeTrackItem('Empty playlist', '', ''));
       } else {
         for (const s of songs.slice(0, 200)) {
-          ul.append(makeTrackItem(s?.title, [s?.artist, s?.albumName].filter(Boolean).join(' · '), s?.durationText || ''));
+          ul.append(makeTrackItem(
+            s?.title,
+            [s?.artist, s?.albumName].filter(Boolean).join(' · '),
+            s?.durationText || '',
+            miniBtn('Remove', () => {
+              void saveEdit(d => {
+                const target = d.library.playlists.find(p => p.id === pl.id);
+                if (target && Array.isArray(target.songs)) {
+                  target.songs = target.songs.filter(t => t.videoId !== s.videoId);
+                }
+              }, `Removed “${s?.title || 'song'}” from ${pl?.name || 'playlist'}.`);
+            }, true),
+          ));
         }
         if (songs.length > 200) {
           ul.append(makeTrackItem(`…and ${songs.length - 200} more songs`, 'Download the JSON to inspect all tracks.', ''));
@@ -94,7 +196,16 @@ function renderBackup(doc) {
     likedList.append(makeTrackItem('No liked songs in this backup.', '', ''));
   } else {
     for (const s of liked.slice(0, 200)) {
-      likedList.append(makeTrackItem(s?.title, [s?.artist, s?.albumName].filter(Boolean).join(' · '), s?.durationText || ''));
+      likedList.append(makeTrackItem(
+        s?.title,
+        [s?.artist, s?.albumName].filter(Boolean).join(' · '),
+        s?.durationText || '',
+        miniBtn('Unlike', () => {
+          void saveEdit(d => {
+            d.library.liked = d.library.liked.filter(t => t.videoId !== s.videoId);
+          }, `Unliked “${s?.title || 'song'}”.`);
+        }, true),
+      ));
     }
     if (liked.length > 200) {
       likedList.append(makeTrackItem(`…and ${liked.length - 200} more liked songs`, 'Download the JSON to inspect all tracks.', ''));
@@ -107,7 +218,16 @@ function renderBackup(doc) {
     savedList.append(makeTrackItem('No saved albums or lists in this backup.', '', ''));
   } else {
     for (const item of savedLists.slice(0, 200)) {
-      savedList.append(makeTrackItem(item?.title, item?.subtitle || '', ''));
+      savedList.append(makeTrackItem(
+        item?.title,
+        item?.subtitle || '',
+        '',
+        miniBtn('Remove', () => {
+          void saveEdit(d => {
+            d.library.savedLists = d.library.savedLists.filter(x => x.browseId !== item.browseId);
+          }, `Removed “${item?.title || 'item'}”.`);
+        }, true),
+      ));
     }
   }
 
@@ -134,7 +254,7 @@ function renderBackup(doc) {
 
 async function loadBackupPreview() {
   if (!revision) {
-    viewer.hidden = true;
+    renderBackup(emptyDoc());
     return;
   }
   try {
@@ -242,5 +362,35 @@ if (signOut) {
     finally { signOut.disabled = false; }
   });
 }
+
+if (newPlaylistForm) {
+  newPlaylistForm.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const name = newPlaylistName.value.trim();
+    if (!name) return;
+    newPlaylistName.value = '';
+    await saveEdit(d => {
+      d.library.playlists.unshift({
+        id: randomId(),
+        name,
+        songs: [],
+        createdAt: Date.now(),
+      });
+    }, `Created playlist “${name}”.`);
+  });
+}
+
+if (syncRefresh) {
+  syncRefresh.addEventListener('click', () => {
+    syncRefresh.disabled = true;
+    refresh().catch(error => { status.textContent = error.message; }).finally(() => { syncRefresh.disabled = false; });
+  });
+}
+
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && ready && !linking && !saving) {
+    refresh().catch(() => {});
+  }
+});
 
 refresh().catch(error => { status.textContent = error.message; });

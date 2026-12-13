@@ -40,13 +40,13 @@ internal fun AndroidCloudBackupDialog(onDismiss: () -> Unit) {
 
     FloatingDialog(
         onDismissRequest = { if (!busy) onDismiss() },
-        title = { Text("Cloud backup") },
+        title = { Text("Cloud sync & backup") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Back up settings, playlists, likes and listening history to your account on music.blynx.vip. Connect once in your browser. Automatic backups run in the background when you leave the app.")
+                Text("Keep settings, playlists, likes and listening history in sync with your Google account on music.blynx.vip. Changes merge automatically across your devices and the web.")
                 state.savedAt?.let {
                     val date = Date(it)
-                    Text("Last backup: " + DateFormat.getDateFormat(context).format(date) + " " + DateFormat.getTimeFormat(context).format(date))
+                    Text("Last synced: " + DateFormat.getDateFormat(context).format(date) + " " + DateFormat.getTimeFormat(context).format(date))
                 }
                 state.detail?.let { Text(it) }
                 if (!state.linked) {
@@ -54,18 +54,19 @@ internal fun AndroidCloudBackupDialog(onDismiss: () -> Unit) {
                         perform { AndroidCloudBackup.connectionLink(context.applicationContext)?.let(uri::openUri) }
                     }) { Text(if (state.pending) "Open a new connection link" else "Connect in browser") }
                     if (state.pending) {
-                        TextButton(enabled = !busy, onClick = { perform { AndroidCloudBackup.check(context.applicationContext) } }) {
-                            Text("Check connection")
+                        TextButton(enabled = !busy, onClick = { perform { AndroidCloudBackup.sync(context.applicationContext) } }) {
+                            Text("Check connection & sync")
                         }
                     }
                 } else {
-                    TextButton(enabled = !busy, onClick = { confirm = "Back up now" }) { Text("Back up now") }
+                    TextButton(enabled = !busy, onClick = { perform { AndroidCloudBackup.sync(context.applicationContext) } }) { Text("Sync now") }
+                    TextButton(enabled = !busy, onClick = { confirm = "Back up now" }) { Text("Replace cloud with this device") }
                     if (state.savedAt != null) {
-                        TextButton(enabled = !busy, onClick = { confirm = "Restore backup" }) { Text("Restore backup") }
+                        TextButton(enabled = !busy, onClick = { confirm = "Restore backup" }) { Text("Replace this device with cloud") }
                     }
                     TextButton(enabled = !busy, onClick = { confirm = "Disconnect" }) { Text("Disconnect this device") }
                 }
-                TextButton(enabled = !busy, onClick = { uri.openUri(AndroidCloudBackup.WEB) }) { Text("Manage backup on the web") }
+                TextButton(enabled = !busy, onClick = { uri.openUri(AndroidCloudBackup.WEB) }) { Text("Open synced library on the web") }
                 Text("Password-protected playlists, account sign-ins and downloaded audio stay on this device.")
             }
         },

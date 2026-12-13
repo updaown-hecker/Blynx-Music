@@ -71,7 +71,13 @@ class OpenTuneApp : Application(), SingletonImageLoader.Factory {
         }
         MusicRepository.configureHomeStorage(this)
         // After history, library, downloads and account: they tell an existing user from a new one.
-        com.opentune.data.Welcome.settle(this)
+        if (AppSettings.ui.value.welcome == com.opentune.data.settings.WelcomeState.UNDECIDED) {
+            kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO).launch {
+                com.opentune.data.history.History.awaitReady()
+                com.opentune.data.library.LibraryStore.awaitReady()
+                com.opentune.data.Welcome.settle(this@OpenTuneApp)
+            }
+        }
         // Only worth a line when it's slow enough to be felt: a normal start is well under this.
         val startupMs = (System.nanoTime() - startupBegan) / 1_000_000
         if (startupMs >= 150) {

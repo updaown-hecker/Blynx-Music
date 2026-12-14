@@ -1126,8 +1126,11 @@ private fun settingsSections(
                 Entry("Color from artwork", "tint album cover") {
                     ToggleRow("Color from artwork", theme.colorFromArtwork, { v -> AppSettings.updateTheme { it.copy(colorFromArtwork = v) } }, summary = "Tint the app with the playing song's cover", icon = Icons.Rounded.AutoAwesome)
                 },
-                Entry("Mini player takes the cover's colour", "mini player pill tint colour artwork plain") {
-                    ToggleRow("Mini player takes the cover's colour", ui.miniPlayerTint, { v -> AppSettings.updateUi { it.copy(miniPlayerTint = v) } }, summary = "Off keeps the small player's glass plain, whatever is playing", icon = Icons.Rounded.AutoAwesome)
+                Entry("Mini player takes the cover's colour", "mini player pill tint colour artwork plain ambient glow") {
+                    ToggleRow("Mini player takes the cover's colour", ui.miniPlayerTint, { v -> AppSettings.updateUi { it.copy(miniPlayerTint = v) } }, summary = "Soft album-art glow behind the mini player; off keeps its glass plain", icon = Icons.Rounded.AutoAwesome)
+                },
+                Entry("Compact song rows", "compact cozy library density rows list spacing playlists") {
+                    ToggleRow("Compact song rows", ui.compactSongRows, { v -> AppSettings.updateUi { it.copy(compactSongRows = v) } }, summary = "Tighter spacing and smaller covers so big playlists fit more songs on screen", icon = Icons.Rounded.AutoAwesome)
                 },
                 Entry("Artist pages take the photo's colour", "artist page tint colour photo background") {
                     ToggleRow("Artist pages take the photo's colour", ui.artistPageTint, { v -> AppSettings.updateUi { it.copy(artistPageTint = v) } }, summary = "Off keeps artist pages in the app's own colours", icon = Icons.Rounded.AutoAwesome)

@@ -89,4 +89,42 @@ class SwipifyRecommendationsTest {
         assertTrue(suggestions[0].reason.contains("Blinding Lights"))
         assertTrue(suggestions[1].reason.contains("Husn"))
     }
+
+    @Test
+    fun fetchBatchAppliesMoodSearchAndDeepCuts() = runBlocking {
+        val playlist = listOf(song("p1", "Blinding Lights", "The Weeknd"))
+        val queries = mutableListOf<String>()
+        val upbeat = SwipifyRecommendations.fetchBatch(
+            playlistSongs = playlist,
+            excludedVideoIds = emptySet(),
+            mood = DiscoverMood.UPBEAT,
+            engine = Recommender.YOUTUBE,
+            fetcher = { _, _ -> listOf(song("b1", "Base Song", "Artist")) },
+            moodSearcher = { q ->
+                queries += q
+                listOf(song("m1", "Mood Song", "The Weeknd"))
+            },
+        )
+        assertEquals(listOf("The Weeknd upbeat energetic"), queries)
+        assertEquals(listOf("m1", "b1"), upbeat.map { it.song.videoId })
+        assertTrue(upbeat.first().reason.startsWith("Upbeat"))
+
+        val deep = SwipifyRecommendations.fetchBatch(
+            playlistSongs = playlist,
+            excludedVideoIds = emptySet(),
+            mood = DiscoverMood.DEEP_CUTS,
+            engine = Recommender.YOUTUBE,
+            fetcher = { _, _ ->
+                listOf(
+                    song("d1", "Top 1", "A"),
+                    song("d2", "Top 2", "B"),
+                    song("d3", "Top 3", "C"),
+                    song("d4", "Deep 1", "D"),
+                    song("d5", "Deep 2", "E"),
+                )
+            },
+        )
+        assertEquals(listOf("d4", "d5"), deep.map { it.song.videoId })
+        assertTrue(deep.first().reason.startsWith("Deep cut"))
+    }
 }

@@ -1,5 +1,12 @@
 # Blynx Music Changelog
 
+## 1.2.22
+- **Shareable playlist links (`music.blynx.vip/p/<id>`)**: Share any playlist as a clean web link from the app or `/backup/` — anyone can preview the tracklist, export M3U/JSON, or tap **Import into Blynx Music** to open and save it straight into their library.
+- **Discover Play from Hook & Mood filters**: Toggle **Play from hook** in Clean up / Discover to jump straight to ~30% into each track, and filter recommendations by **All**, **Upbeat**, **Chill**, or **Deep cuts** with tactile haptic feedback.
+- **Playlist cover customizer**: Pick a gradient cover or any song's artwork for your self-made playlists (synced automatically with cloud backup).
+- **Compact song rows & ambient mini-player glow**: New **Compact song rows** toggle in Settings › Appearance for denser playlists, and album-art tint on the mini player is now enabled by default.
+- **Website upgrades on `music.blynx.vip`**: Added a live `/changelog` webpage and upgraded `/backup/` with song reordering (`↑`/`↓`), M3U/JSON playlist export, and one-click share links.
+
 ## 1.2.21
 - **Live What's New**: What's New now loads all past updates from a Markdown changelog hosted on `music.blynx.vip` and styles them natively in the app, so release notes can be edited or added anytime without shipping a new APK.
 - **Faster automatic updates via music.blynx.vip**: Automatic update checks now check `music.blynx.vip` much more frequently (every 30 minutes in-app and every 4 hours in the background) with fresh cache-bypassed requests, live checking status, and clean `music.blynx.vip` wording instead of GitHub messages.

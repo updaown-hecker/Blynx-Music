@@ -18,6 +18,8 @@ sealed interface LinkTarget {
     data class Elsewhere(val url: String) : LinkTarget
     /** A Spotify playlist, album or song shared to the app, to bring over. */
     data class SpotifyImport(val text: String) : LinkTarget
+    /** A Blynx Music shareable playlist link (`https://music.blynx.vip/p/<id>` or `blynxmusic://p/<id>`). */
+    data class SharedPlaylist(val id: String) : LinkTarget
     /** An invite to a Listen together room. */
     data class Together(val code: String) : LinkTarget
     /** From the widget or Quick Settings tile: start listening for a song nearby. */
@@ -52,6 +54,7 @@ object Links {
         if (isBlynxShare) return valid(query["song"])?.let(LinkTarget::Song)
             ?: valid(query["playlist"])?.let { LinkTarget.Browse(playlistBrowseId(it)) }
             ?: valid(query["browse"])?.let(LinkTarget::Browse)
+        com.opentune.data.library.SharedPlaylists.extractShareId(raw)?.let { return LinkTarget.SharedPlaylist(it) }
         if (host !in HOSTS) return null
         return when {
             host == "youtu.be" -> valid(path.firstOrNull())?.let(LinkTarget::Song)
@@ -93,6 +96,10 @@ object Links {
         }
         com.opentune.data.together.RoomCode.find(text)?.let {
             _incoming.value = LinkTarget.Together(it.raw)
+            return
+        }
+        com.opentune.data.library.SharedPlaylists.extractShareId(intent.data)?.let { shareId ->
+            _incoming.value = LinkTarget.SharedPlaylist(shareId)
             return
         }
         if (text != null && com.opentune.data.spotify.Spotify.looksLikeSpotify(text)) {

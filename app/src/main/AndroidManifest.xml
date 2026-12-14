@@ -141,6 +141,7 @@
                 <data android:path="/pair/" />
                 <data android:path="/together" />
                 <data android:path="/together/" />
+                <data android:pathPrefix="/p/" />
             </intent-filter>
             <intent-filter android:autoVerify="true">
                 <action android:name="android.intent.action.VIEW" />
@@ -154,6 +155,7 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="blynxmusic" android:host="share" />
                 <data android:scheme="blynxmusic" android:host="open" />
+                <data android:scheme="blynxmusic" android:host="p" />
             </intent-filter>
             <!-- "Play … on Blynx Music" from the Assistant. -->
             <intent-filter>

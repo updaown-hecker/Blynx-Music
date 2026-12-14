@@ -23,6 +23,8 @@ class LinksTest {
         assertEquals(LinkTarget.Song("dQw4w9WgXcQ"), Links.parse("Shared: https://music.blynx.vip/share/?song=dQw4w9WgXcQ&q=Example"))
         assertEquals(LinkTarget.Browse("VLPL123"), Links.parse("blynxmusic://share/?playlist=PL123"))
         assertEquals(LinkTarget.Browse("MPREb_abc"), Links.parse("https://music.blynx.vip/share/?browse=MPREb_abc"))
+        assertEquals(LinkTarget.SharedPlaylist("NQm2TP5N"), Links.parse("https://music.blynx.vip/p/NQm2TP5N"))
+        assertEquals(LinkTarget.SharedPlaylist("NQm2TP5N"), Links.parse("blynxmusic://p/NQm2TP5N"))
         assertNull(Links.parse("https://music.blynx.vip.example/share/?song=dQw4w9WgXcQ"))
     }
 

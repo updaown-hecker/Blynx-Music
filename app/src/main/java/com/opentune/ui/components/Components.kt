@@ -318,6 +318,8 @@ fun SongListItem(
     if (contextOpen && at != null) SongContextMenu(song, at, onDismiss = { contextOpen = false }, onRemoveFromPlaylist = onRemoveFromPlaylist,
         onSelect = selection?.let { s -> { contextOpen = false; s.start(selectKey, song) } }) { SongPreview(song) }
     val playback by AppSettings.playback.collectAsState()
+    val ui by AppSettings.ui.collectAsState()
+    val compact = ui.compactSongRows
     // Toward the end of the line plays next, toward the start adds to the queue.
     val swipes = swipeToQueue && playback.swipeToQueue && !selecting
     SwipeToQueueRow(
@@ -340,14 +342,14 @@ fun SongListItem(
                         if (anchor.rect != null) contextOpen = true else menuOpen = true
                     }
                 })
-                .padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+                .padding(start = 16.dp, end = 4.dp, top = if (compact) 3.dp else 6.dp, bottom = if (compact) 3.dp else 6.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            horizontalArrangement = Arrangement.spacedBy(if (compact) 10.dp else 14.dp),
         ) {
             if (leading != null) {
                 leading()
             } else {
-                Box(Modifier.size(52.dp)) {
+                Box(Modifier.size(if (compact) 40.dp else 52.dp)) {
                     Artwork(song.thumbnailUrl.artworkAt(ROW_ART_PX), Modifier.fillMaxSize())
                     ListenedBar(song.videoId, Modifier.align(Alignment.BottomCenter))
                     if (isCurrent) {
@@ -365,7 +367,7 @@ fun SongListItem(
                     song.title,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    style = MaterialTheme.typography.bodyLarge,
+                    style = if (compact) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodyLarge,
                     fontWeight = FontWeight.Medium,
                     color = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                 )

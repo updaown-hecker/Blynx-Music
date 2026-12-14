@@ -574,6 +574,15 @@ object LibraryStore {
         mirror(id) { remote -> PlaylistEdit(PlaylistEdit.Kind.RENAME, id, remote, name = new) }
     }
 
+    /** Sets a custom cover URL or gradient token (`gradient:sunset`, etc.), or null for default collage. */
+    @Synchronized
+    fun setPlaylistCover(id: String, coverUrl: String?) {
+        val current = playlist(id)?.takeUnless { it.locked } ?: return
+        val normalized = coverUrl?.trim()?.takeIf { it.isNotEmpty() }
+        if (current.coverUrl == normalized) return
+        editPlaylist(id) { it.copy(coverUrl = normalized) }
+    }
+
     /** Who can see a linked playlist's copy on YouTube Music. */
     @Synchronized
     fun setPlaylistPrivacy(id: String, privacy: PlaylistPrivacy) {

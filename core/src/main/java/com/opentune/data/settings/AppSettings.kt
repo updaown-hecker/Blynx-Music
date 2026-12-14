@@ -467,7 +467,9 @@ data class InterfaceSettings(
     /** On the lyrics view, the controls slide away after a few seconds untouched, leaving the lyrics. */
     val lyricsFocus: Boolean = true,
     /** The mini player's glass takes the cover's colour; off keeps it plain. */
-    val miniPlayerTint: Boolean = false,
+    val miniPlayerTint: Boolean = true,
+    /** Tighter spacing and smaller covers on song rows so big playlists show more tracks at once. */
+    val compactSongRows: Boolean = false,
     /** An artist's page is washed with a deep shade of their photo's colour; off keeps the theme's own. */
     val artistPageTint: Boolean = true,
     /** How deep that wash is: a soft wash of the photo's colour, or the deep shade alone. */

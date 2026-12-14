@@ -1,0 +1,5 @@
+• Shareable playlist links (music.blynx.vip/p/<id>) with one-tap import into Blynx Music
+• Discover Play from Hook (~30% chorus preview) and Mood filters (All, Upbeat, Chill, Deep cuts)
+• Playlist cover customizer (gradient presets or any track's artwork, cloud-synced)
+• Compact song rows toggle in Settings › Appearance & ambient mini-player cover glow on by default
+• Live music.blynx.vip/changelog page and /backup/ song reordering, M3U/JSON export, and share links

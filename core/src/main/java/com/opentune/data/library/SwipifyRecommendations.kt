@@ -1,6 +1,9 @@
 package com.opentune.data.library
 
+import com.opentune.data.MusicRepository
 import com.opentune.data.history.History
+import com.opentune.data.model.SearchFilter
+import com.opentune.data.model.SearchResult
 import com.opentune.data.model.Song
 import com.opentune.data.reco.Recommendations
 import com.opentune.data.settings.AppSettings
@@ -9,6 +12,13 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+
+enum class DiscoverMood(val label: String, val queryHint: String?) {
+    ALL("All", null),
+    UPBEAT("Upbeat", "upbeat energetic"),
+    CHILL("Chill", "chill acoustic"),
+    DEEP_CUTS("Deep cuts", null),
+}
 
 /**
  * A song suggested by Swipify's Discover mode, with a short reason showing
@@ -107,9 +117,14 @@ object SwipifyRecommendations {
         excludedVideoIds: Set<String>,
         excludedTitles: Set<String> = emptySet(),
         round: Int = 0,
+        mood: DiscoverMood = DiscoverMood.ALL,
         engine: Recommender = AppSettings.playback.value.recommender,
         fetcher: suspend (Song, Recommender) -> List<Song> = { seed, eng ->
             Recommendations.after(seed, eng).songs
+        },
+        moodSearcher: suspend (String) -> List<Song> = { query ->
+            MusicRepository.search(query, SearchFilter.SONGS)
+                .mapNotNull { (it as? SearchResult.Track)?.song ?: (it as? SearchResult.TopTrack)?.song }
         },
     ): List<SwipifySuggestion> = coroutineScope {
         val fallback = if (playlistSongs.isEmpty()) {
@@ -132,15 +147,38 @@ object SwipifyRecommendations {
         }
         val batches = seeds.map { seed ->
             async {
-                val reason = if (fromPlaylist) "Similar to ${seed.title}" else "Because you like ${seed.artist}"
-                val songs = try {
+                val baseSongs = try {
                     fetcher(seed, engine)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (_: Exception) {
                     emptyList()
                 }
-                reason to songs
+                val moodHint = mood.queryHint
+                when {
+                    moodHint != null -> {
+                        val artist = seed.artist.substringBefore(",").substringBefore("&").trim()
+                        val query = if (artist.isNotBlank()) "$artist $moodHint" else "${seed.title} $moodHint"
+                        val searched = try {
+                            moodSearcher(query)
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Exception) {
+                            emptyList()
+                        }
+                        val label = if (artist.isNotBlank()) "${mood.label} · $artist" else "${mood.label} pick"
+                        label to (searched + baseSongs)
+                    }
+                    mood == DiscoverMood.DEEP_CUTS -> {
+                        val deeper = if (baseSongs.size > 4) baseSongs.drop(3) else baseSongs
+                        val label = if (fromPlaylist) "Deep cut · ${seed.title}" else "Deep cut · ${seed.artist}"
+                        label to deeper
+                    }
+                    else -> {
+                        val reason = if (fromPlaylist) "Similar to ${seed.title}" else "Because you like ${seed.artist}"
+                        reason to baseSongs
+                    }
+                }
             }
         }.awaitAll()
 

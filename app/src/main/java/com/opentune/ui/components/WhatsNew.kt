@@ -86,6 +86,12 @@ object WhatsNew {
 
     /** Newest first. Built-in fallback when offline before changelog.md is cached. */
     val NOTES: List<Pair<String, List<Note>>> = listOf(
+        "1.2.22" to listOf(
+            Note(Icons.Rounded.NewReleases, "Shareable playlist links", "Share any playlist via music.blynx.vip/p/<id> from the app or /backup/. Friends can preview the songs, export M3U/JSON, or import it straight into Blynx Music with one tap."),
+            Note(Icons.Rounded.FastForward, "Discover Play from Hook & Moods", "Jump straight to the chorus (~30% in) with Play from hook, and filter Discover suggestions by All, Upbeat, Chill, or Deep cuts."),
+            Note(Icons.Rounded.Image, "Custom playlist covers", "Customize self-made playlist covers with gradient presets or any track's artwork, synced automatically with cloud backup."),
+            Note(Icons.Rounded.AutoAwesome, "Compact rows, mini-player glow & web upgrades", "Added Compact song rows in Settings › Appearance, enabled mini-player cover tint by default, plus a live /changelog page and M3U/JSON export & reordering on music.blynx.vip/backup/."),
+        ),
         "1.2.21" to listOf(
             Note(Icons.Rounded.NewReleases, "Live What's New", "What's New now loads all past updates from a Markdown changelog hosted on music.blynx.vip and styles them natively in the app, so release notes can be updated anytime without releasing a new APK."),
             Note(Icons.Rounded.Download, "Faster automatic updates via music.blynx.vip", "Automatic update checks now check music.blynx.vip more frequently with fresh cache-bypassed requests, live checking status, and music.blynx.vip wording instead of GitHub messages."),

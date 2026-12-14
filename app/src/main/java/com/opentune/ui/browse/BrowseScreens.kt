@@ -115,6 +115,8 @@ class SongActions(
     val addToQueue: (Song) -> Unit,
     /** Shuffle with similar songs mixed in: a long press on Shuffle. */
     val smartShuffle: (List<Song>, String?) -> Unit = { songs, source -> playAll(songs, 0, true, source) },
+    /** Seeks the active track to [positionMs] (used by Discover "Play from Hook"). */
+    val seekTo: (Long) -> Unit = {},
 )
 
 /** The same actions, with [onPlay] told each time something on the page starts playing. */
@@ -124,6 +126,7 @@ internal fun SongActions.alsoOnPlay(onPlay: () -> Unit): SongActions = SongActio
     playNext = playNext,
     addToQueue = addToQueue,
     smartShuffle = { songs, source -> onPlay(); smartShuffle(songs, source) },
+    seekTo = seekTo,
 )
 
 @OptIn(ExperimentalMaterial3Api::class)

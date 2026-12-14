@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <link rel="icon" href="/mark.svg">
+  <link rel="stylesheet" href="/style.css">
+  <title>Changelog · Blynx Music</title>
+  <style>
+    .cl-wrap { margin: 2.25rem auto 4rem; max-width: 48rem; }
+    .cl-hero { padding: clamp(1.4rem, 4vw, 2.4rem); margin-bottom: 1.25rem; }
+    .cl-hero h1 { font-size: clamp(1.7rem, 4vw, 2.3rem); letter-spacing: -.04em; margin: 0 0 .45rem; }
+    .cl-hero p { margin: 0; color: var(--soft); }
+    .cl-actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 1.1rem; }
+    .cl-list { display: grid; gap: 14px; }
+    .cl-card { padding: 1.35rem 1.5rem; }
+    .cl-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: .85rem; }
+    .cl-ver { display: inline-flex; align-items: center; gap: 8px; font-size: 1.15rem; font-weight: 760; letter-spacing: -.02em; }
+    .cl-badge { font-size: .72rem; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; padding: 3px 9px; border-radius: 999px; background: #c5f74f22; color: #c5f74f; border: 1px solid #c5f74f55; }
+    .cl-dl { font-size: .82rem; padding: 5px 12px; }
+    .cl-items { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+    .cl-item { padding: 10px 13px; border-radius: 14px; background: #0d0d11; border: 1px solid #ffffff0f; }
+    .cl-item-title { font-weight: 650; color: var(--text); }
+    .cl-item-desc { color: var(--soft); font-size: .92rem; margin-top: 3px; line-height: 1.48; }
+    .cl-status { color: var(--soft); padding: 1rem 0; }
+  </style>
+</head>
+<body>
+  <header class="header">
+    <div class="wrap nav">
+      <a class="brand" href="/"><img src="/mark.svg" width="34" height="34" alt="">Blynx Music</a>
+      <div style="display:flex;gap:14px;align-items:center">
+        <a href="/backup/">Backup</a>
+        <a href="/updates/changelog.md">Raw .md</a>
+        <a class="button primary" href="/downloads/android/arm64-v8a.apk">Download APK</a>
+      </div>
+    </div>
+  </header>
+  <main class="wrap cl-wrap">
+    <section class="card cl-hero">
+      <h1>What’s new in Blynx Music</h1>
+      <p>Live release history loaded directly from <code>/updates/changelog.md</code> — the same feed shown inside the Android app.</p>
+      <div class="cl-actions">
+        <a class="button primary" id="latest-apk" href="/downloads/android/arm64-v8a.apk">Download latest APK</a>
+        <a class="button" href="/downloads/android/universal.apk">Universal APK</a>
+        <a class="button" href="/updates/changelog.md">View Markdown</a>
+      </div>
+    </section>
+    <p id="status" class="cl-status">Loading changelog…</p>
+    <div id="list" class="cl-list"></div>
+  </main>
+  <script type="module">
+    const status = document.querySelector('#status');
+    const list = document.querySelector('#list');
+    const latestApk = document.querySelector('#latest-apk');
+
+    function parseMarkdown(md) {
+      const sections = [];
+      let current = null;
+      const boldLead = /^\*\*(.+?)\*\*\s*(?:[:—–-]\s*)?(.*)$/;
+      for (const raw of md.split(/\r?\n/)) {
+        const line = raw.trim();
+        if (!line || line.startsWith('# ')) continue;
+        if (line.startsWith('## ') || line.startsWith('### ')) {
+          const ver = line.replace(/^#+\s*/, '').replace(/^v/i, '').trim();
+          if (ver) { current = { version: ver, items: [] }; sections.push(current); }
+          continue;
+        }
+        if (!current) continue;
+        const body = line.replace(/^[-*•]\s*/, '').trim();
+        if (!body) continue;
+        const m = body.match(boldLead);
+        const clean = s => s.replace(/`/g, '').replace(/\*\*/g, '').replace(/__/g, '').trim();
+        if (m) current.items.push({ title: clean(m[1]), desc: clean(m[2]) });
+        else current.items.push({ title: clean(body), desc: '' });
+      }
+      return sections.filter(s => s.items.length > 0);
+    }
+
+    function el(tag, cls, text) {
+      const n = document.createElement(tag);
+      if (cls) n.className = cls;
+      if (text !== undefined) n.textContent = text;
+      return n;
+    }
+
+    try {
+      const [mdRes, manRes] = await Promise.all([
+        fetch('/updates/changelog.md', { cache: 'no-store' }),
+        fetch('/updates/android.json', { cache: 'no-store' }).catch(() => null),
+      ]);
+      if (!mdRes.ok) throw new Error('Could not load changelog.md');
+      const md = await mdRes.text();
+      const manifest = manRes?.ok ? await manRes.json().catch(() => null) : null;
+      const latestVer = manifest?.tag_name?.replace(/^v/i, '') || null;
+      if (latestVer) latestApk.textContent = `Download v${latestVer} (arm64)`;
+
+      const sections = parseMarkdown(md);
+      status.hidden = true;
+      for (let i = 0; i < sections.length; i++) {
+        const sec = sections[i];
+        const card = el('article', 'card cl-card');
+        const head = el('div', 'cl-head');
+        const ver = el('div', 'cl-ver', `v${sec.version}`);
+        if (i === 0 || sec.version === latestVer) {
+          ver.append(el('span', 'cl-badge', sec.version === latestVer ? 'Latest live' : 'Newest'));
+        }
+        head.append(ver);
+        if (sec.version === latestVer) {
+          const dl = el('a', 'button cl-dl', 'Download APK');
+          dl.href = `/updates/files/v${sec.version}/Blynx-Music-v${sec.version}-arm64-v8a.apk`;
+          head.append(dl);
+        }
+        card.append(head);
+        const ul = el('ul', 'cl-items');
+        for (const item of sec.items) {
+          const li = el('li', 'cl-item');
+          li.append(el('div', 'cl-item-title', item.title));
+          if (item.desc) li.append(el('div', 'cl-item-desc', item.desc));
+          ul.append(li);
+        }
+        card.append(ul);
+        list.append(card);
+      }
+    } catch (e) {
+      status.textContent = e.message || 'Could not load changelog.';
+    }
+  </script>
+</body>
+</html>

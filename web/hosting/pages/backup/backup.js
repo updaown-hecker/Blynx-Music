@@ -60,10 +60,33 @@ function makeTrackItem(title, sub, meta, action) {
   if (meta || action) {
     const right = el('div', 'backup-item-right');
     if (meta) right.append(el('span', 'backup-item-meta', meta));
-    if (action) right.append(action);
+    if (Array.isArray(action)) right.append(...action.filter(Boolean));
+    else if (action) right.append(action);
     li.append(right);
   }
   return li;
+}
+
+function downloadBlob(filename, content, mime) {
+  const blob = new Blob([content], { type: mime });
+  const url = URL.createObjectURL(blob);
+  const a = Object.assign(document.createElement('a'), { href: url, download: filename });
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function playlistToM3u(pl) {
+  const songs = Array.isArray(pl?.songs) ? pl.songs : [];
+  const lines = ['#EXTM3U', `#PLAYLIST:${pl?.name || 'Blynx Music Playlist'}`];
+  for (const s of songs) {
+    if (!s?.videoId) continue;
+    const label = [s.artist, s.title].filter(Boolean).join(' - ') || s.title || s.videoId;
+    lines.push(`#EXTINF:-1,${label}`);
+    lines.push(`https://music.youtube.com/watch?v=${encodeURIComponent(s.videoId)}`);
+  }
+  return lines.join('\n') + '\n';
 }
 
 function emptyDoc() {
@@ -154,6 +177,31 @@ function renderBackup(doc) {
             if (target) target.name = nextName;
           }, `Renamed playlist to “${nextName}”.`);
         }),
+        miniBtn('Export M3U', () => {
+          const safe = (pl?.name || 'playlist').replace(/[^a-z0-9._-]+/gi, '_');
+          downloadBlob(`${safe}.m3u8`, playlistToM3u(pl), 'audio/x-mpegurl');
+        }),
+        miniBtn('Export JSON', () => {
+          const safe = (pl?.name || 'playlist').replace(/[^a-z0-9._-]+/gi, '_');
+          downloadBlob(`${safe}.json`, JSON.stringify({ name: pl?.name || 'Playlist', songs }, null, 2), 'application/json');
+        }),
+        miniBtn('Share link', async () => {
+          if (!songs.length) { status.textContent = 'Add at least one song before sharing a playlist.'; return; }
+          status.textContent = 'Creating shareable link…';
+          try {
+            const resp = await fetch('/api/shared-playlists', {
+              method: 'POST',
+              headers: { 'content-type': 'application/json' },
+              body: JSON.stringify({ name: pl?.name || 'Blynx Music Playlist', cover: pl?.customCover || null, songs }),
+            });
+            if (!resp.ok) throw new Error('Could not create share link.');
+            const data = await resp.json();
+            await navigator.clipboard?.writeText(data.url).catch(() => {});
+            status.textContent = `Share link ready (copied): ${data.url}`;
+          } catch (e) {
+            status.textContent = e.message || 'Could not create share link.';
+          }
+        }),
         miniBtn('Delete playlist', () => {
           if (!confirm(`Delete playlist “${pl?.name || 'Untitled'}” from your synced library?`)) return;
           void saveEdit(d => {
@@ -166,21 +214,37 @@ function renderBackup(doc) {
       if (!songs.length) {
         ul.append(makeTrackItem('Empty playlist', '', ''));
       } else {
-        for (const s of songs.slice(0, 200)) {
+        const shown = songs.slice(0, 200);
+        shown.forEach((s, idx) => {
+          const move = (delta) => {
+            const targetIdx = idx + delta;
+            if (targetIdx < 0 || targetIdx >= songs.length) return;
+            void saveEdit(d => {
+              const target = d.library.playlists.find(p => p.id === pl.id);
+              if (target && Array.isArray(target.songs) && targetIdx >= 0 && targetIdx < target.songs.length) {
+                const [moved] = target.songs.splice(idx, 1);
+                target.songs.splice(targetIdx, 0, moved);
+              }
+            }, `Reordered “${s?.title || 'song'}” in ${pl?.name || 'playlist'}.`);
+          };
           ul.append(makeTrackItem(
             s?.title,
             [s?.artist, s?.albumName].filter(Boolean).join(' · '),
             s?.durationText || '',
-            miniBtn('Remove', () => {
-              void saveEdit(d => {
-                const target = d.library.playlists.find(p => p.id === pl.id);
-                if (target && Array.isArray(target.songs)) {
-                  target.songs = target.songs.filter(t => t.videoId !== s.videoId);
-                }
-              }, `Removed “${s?.title || 'song'}” from ${pl?.name || 'playlist'}.`);
-            }, true),
+            [
+              idx > 0 ? miniBtn('↑', () => move(-1)) : null,
+              idx < songs.length - 1 ? miniBtn('↓', () => move(1)) : null,
+              miniBtn('Remove', () => {
+                void saveEdit(d => {
+                  const target = d.library.playlists.find(p => p.id === pl.id);
+                  if (target && Array.isArray(target.songs)) {
+                    target.songs = target.songs.filter(t => t.videoId !== s.videoId);
+                  }
+                }, `Removed “${s?.title || 'song'}” from ${pl?.name || 'playlist'}.`);
+              }, true),
+            ],
           ));
-        }
+        });
         if (songs.length > 200) {
           ul.append(makeTrackItem(`…and ${songs.length - 200} more songs`, 'Download the JSON to inspect all tracks.', ''));
         }

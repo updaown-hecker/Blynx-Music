@@ -39,6 +39,8 @@ class SettingsDefaultsTest {
         assertEquals(com.opentune.data.settings.GlassStyle.LIQUID, original.glassStyle)
         assertFalse(original.liquidGlass)
         assertEquals(com.opentune.data.settings.DockMotion.MINIMIZE, ui.dockMotion)
+        assertTrue(ui.miniPlayerTint)
+        assertFalse(ui.compactSongRows)
     }
 
     @Test fun aPlayerBackgroundThatWasDroppedReadsBackAsTheDefault() {

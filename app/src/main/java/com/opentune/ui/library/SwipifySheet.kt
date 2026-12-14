@@ -3,6 +3,7 @@ package com.opentune.ui.library
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,11 +17,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Favorite
@@ -58,6 +61,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.opentune.data.library.DiscoverMood
 import com.opentune.data.library.LibraryStore
 import com.opentune.data.library.SwipifyRecommendations
 import com.opentune.data.library.SwipifySuggestion
@@ -70,6 +74,7 @@ import com.opentune.ui.components.Artwork
 import com.opentune.ui.components.SwipeDeck
 import com.opentune.ui.components.SwipeDeckDecision
 import com.opentune.ui.components.SwipeDirection
+import com.opentune.ui.components.rememberHaptics
 import com.opentune.ui.theme.Icon
 import com.opentune.ui.theme.Text
 import kotlinx.coroutines.launch
@@ -164,8 +169,11 @@ internal fun SwipifyScreen(
     var discoverError by remember(playlistId) { mutableStateOf<String?>(null) }
     var discoverRound by remember(playlistId) { mutableIntStateOf(0) }
     var discoverLoadedOnce by remember(playlistId) { mutableStateOf(false) }
+    var discoverMood by remember(playlistId) { mutableStateOf(DiscoverMood.ALL) }
+    var playFromHook by remember(playlistId) { mutableStateOf(false) }
+    val haptics = rememberHaptics()
 
-    fun loadMoreDiscover(resetError: Boolean = true) {
+    fun loadMoreDiscover(resetError: Boolean = true, moodOverride: DiscoverMood = discoverMood) {
         if (discoverLoading) return
         scope.launch {
             discoverLoading = true
@@ -187,6 +195,7 @@ internal fun SwipifyScreen(
                         excludedVideoIds = seenIds,
                         excludedTitles = seenTitles,
                         round = discoverRound,
+                        mood = moodOverride,
                     )
                 }
                 discoverRound += 1
@@ -231,16 +240,29 @@ internal fun SwipifyScreen(
 
     // Auto-play the top Discover card as soon as it appears or becomes active after a swipe/undo.
     var lastAutoPlayedDiscoverId by remember(playlistId) { mutableStateOf<String?>(null) }
+    var lastHookSeekedId by remember(playlistId) { mutableStateOf<String?>(null) }
     LaunchedEffect(mode, topDiscoverCard?.id) {
         if (mode != SwipifyMode.DISCOVER) {
             lastAutoPlayedDiscoverId = null
+            lastHookSeekedId = null
             return@LaunchedEffect
         }
         val top = topDiscoverCard ?: return@LaunchedEffect
         if (lastAutoPlayedDiscoverId == top.id) return@LaunchedEffect
         lastAutoPlayedDiscoverId = top.id
+        lastHookSeekedId = null
         val upcoming = discoverRemaining.take(3).map { it.song }
         actions.playAll(upcoming, 0, false, "Discover")
+    }
+
+    // When "Play from Hook" is enabled, jump straight to ~30% into the song once it starts playing.
+    LaunchedEffect(mode, playFromHook, topDiscoverCard?.id, actions.currentVideoId, actions.isPlaying) {
+        if (mode != SwipifyMode.DISCOVER || !playFromHook) return@LaunchedEffect
+        val top = topDiscoverCard ?: return@LaunchedEffect
+        if (actions.currentVideoId == top.song.videoId && actions.isPlaying && lastHookSeekedId != top.id) {
+            lastHookSeekedId = top.id
+            actions.seekTo(hookPositionMs(top.song.durationText))
+        }
     }
 
     // Pre-download the next Discover card into AudioCache so swiping to it starts playing immediately.
@@ -330,8 +352,55 @@ internal fun SwipifyScreen(
                 SwipifyModeToggle(
                     mode = mode,
                     cleanupCount = (cleanupCards.size - cleanupDecisions.size).coerceAtLeast(0),
-                    onSelect = { mode = it },
+                    onSelect = { haptics.tick(); mode = it },
                 )
+
+                if (mode == SwipifyMode.DISCOVER) {
+                    Spacer(Modifier.height(10.dp))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        DiscoverFilterPill(
+                            label = if (playFromHook) "Hook on" else "Play from hook",
+                            selected = playFromHook,
+                            leadingIcon = Icons.Rounded.Bolt,
+                            onClick = {
+                                haptics.tick()
+                                val next = !playFromHook
+                                playFromHook = next
+                                if (next) {
+                                    topDiscoverCard?.let { top ->
+                                        if (actions.currentVideoId == top.song.videoId) {
+                                            lastHookSeekedId = top.id
+                                            actions.seekTo(hookPositionMs(top.song.durationText))
+                                        }
+                                    }
+                                }
+                            },
+                        )
+                        DiscoverMood.entries.forEach { mood ->
+                            DiscoverFilterPill(
+                                label = mood.label,
+                                selected = discoverMood == mood,
+                                onClick = {
+                                    if (discoverMood == mood) return@DiscoverFilterPill
+                                    haptics.tick()
+                                    discoverMood = mood
+                                    discoverCards.clear()
+                                    discoverDecisions = emptyList()
+                                    discoverRound = 0
+                                    discoverLoadedOnce = false
+                                    lastAutoPlayedDiscoverId = null
+                                    loadMoreDiscover(resetError = true, moodOverride = mood)
+                                },
+                            )
+                        }
+                    }
+                }
 
                 Spacer(Modifier.height(10.dp))
 
@@ -813,4 +882,65 @@ private fun SwipifyEmptyState(
             Text(secondaryLabel)
         }
     }
+}
+
+@Composable
+private fun DiscoverFilterPill(
+    label: String,
+    selected: Boolean,
+    leadingIcon: androidx.compose.ui.graphics.vector.ImageVector? = null,
+    onClick: () -> Unit,
+) {
+    val scheme = MaterialTheme.colorScheme
+    Surface(
+        shape = CircleShape,
+        color = if (selected) scheme.primaryContainer else scheme.surfaceContainerHigh,
+        border = BorderStroke(
+            1.dp,
+            if (selected) scheme.primary.copy(alpha = 0.6f) else scheme.outlineVariant.copy(alpha = 0.4f),
+        ),
+        modifier = Modifier
+            .clip(CircleShape)
+            .clickable(onClick = onClick),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+        ) {
+            if (leadingIcon != null) {
+                Icon(
+                    leadingIcon,
+                    contentDescription = null,
+                    modifier = Modifier.size(14.dp),
+                    tint = if (selected) scheme.onPrimaryContainer else scheme.onSurfaceVariant,
+                )
+            }
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                color = if (selected) scheme.onPrimaryContainer else scheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+/**
+ * Estimates where a song's hook/chorus begins (~30% of duration, clamped to sensible bounds).
+ * Falls back to 45s when [durationText] is missing or unparseable.
+ */
+internal fun hookPositionMs(durationText: String?): Long {
+    val raw = durationText?.trim().orEmpty()
+    if (raw.isEmpty()) return 45_000L
+    val parts = raw.split(":").mapNotNull { it.trim().toLongOrNull() }
+    val totalSeconds = when (parts.size) {
+        2 -> parts[0] * 60 + parts[1]
+        3 -> parts[0] * 3600 + parts[1] * 60 + parts[2]
+        else -> return 45_000L
+    }
+    if (totalSeconds <= 0L) return 45_000L
+    val totalMs = totalSeconds * 1000L
+    if (totalMs <= 30_000L) return (totalMs * 3L) / 10L
+    return ((totalMs * 3L) / 10L).coerceIn(15_000L, totalMs - 15_000L)
 }

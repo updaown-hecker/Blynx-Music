@@ -1,4 +1,5 @@
 import { createServer } from 'node:http';
+import { randomBytes } from 'node:crypto';
 import { createReadStream, mkdirSync, readFileSync, statSync } from 'node:fs';
 import { Readable } from 'node:stream';
 import { join, resolve, extname, sep } from 'node:path';
@@ -19,13 +20,157 @@ for (const name of ['0000_blynx_sync', '0001_android_backup']) {
   db.exec(readFileSync(join(base, '../hosting/drizzle', name + '.sql'), 'utf8')
     .replace('CREATE TABLE `blynx_sync`', 'CREATE TABLE IF NOT EXISTS `blynx_sync`'));
 }
+db.exec(`CREATE TABLE IF NOT EXISTS shared_playlists (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  cover TEXT,
+  songs_json TEXT NOT NULL,
+  created_at INTEGER NOT NULL
+)`);
 const DB = { prepare(sql) {
   const stmt = db.prepare(sql);
   return { bind: (...values) => ({ first: () => stmt.get(...values), run: () => ({ meta: stmt.run(...values) }) }) };
 } };
 const auth = createAuth(db, { dataDir: data });
 
+function escHtml(s) {
+  return String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+}
+
+function readJsonBody(req, limit = 512 * 1024) {
+  return new Promise((resolveBody, rejectBody) => {
+    let total = 0;
+    const chunks = [];
+    req.on('data', chunk => {
+      total += chunk.length;
+      if (total > limit) { rejectBody(new Error('Body too large')); req.destroy(); return; }
+      chunks.push(chunk);
+    });
+    req.on('end', () => {
+      try { resolveBody(JSON.parse(Buffer.concat(chunks).toString('utf8'))); }
+      catch { rejectBody(new Error('Invalid JSON')); }
+    });
+    req.on('error', rejectBody);
+  });
+}
+
+async function handleSharedPlaylistsApi(req, res, url) {
+  if (url.pathname === '/api/shared-playlists' && req.method === 'POST') {
+    let body;
+    try { body = await readJsonBody(req); }
+    catch (e) { return res.writeHead(400, { 'Content-Type': 'application/json' }).end(JSON.stringify({ error: e.message })); }
+    const name = String(body?.name || '').trim().slice(0, 120);
+    const cover = body?.cover ? String(body.cover).trim().slice(0, 500) : null;
+    const rawSongs = Array.isArray(body?.songs) ? body.songs : [];
+    const songs = rawSongs.slice(0, 500).map(s => ({
+      videoId: String(s?.videoId || '').trim().slice(0, 64),
+      title: String(s?.title || '').trim().slice(0, 200),
+      artist: String(s?.artist || '').trim().slice(0, 200),
+      thumbnailUrl: s?.thumbnailUrl ? String(s.thumbnailUrl).trim().slice(0, 500) : null,
+      durationText: s?.durationText ? String(s.durationText).trim().slice(0, 32) : null,
+      albumName: s?.albumName ? String(s.albumName).trim().slice(0, 200) : null,
+    })).filter(s => s.videoId && s.title);
+    if (!name || !songs.length) {
+      return res.writeHead(400, { 'Content-Type': 'application/json' }).end(JSON.stringify({ error: 'Playlist name and at least one song are required.' }));
+    }
+    const id = randomBytes(6).toString('base64url');
+    const createdAt = Date.now();
+    db.prepare('INSERT INTO shared_playlists (id, name, cover, songs_json, created_at) VALUES (?, ?, ?, ?, ?)')
+      .run(id, name, cover, JSON.stringify(songs), createdAt);
+    const shareUrl = `${requestOrigin(req, origin)}/p/${id}`;
+    return res.writeHead(201, { 'Content-Type': 'application/json' }).end(JSON.stringify({ id, url: shareUrl, name, count: songs.length }));
+  }
+  const m = url.pathname.match(/^\/api\/shared-playlists\/([A-Za-z0-9_-]{4,24})$/);
+  if (m && req.method === 'GET') {
+    const row = db.prepare('SELECT id, name, cover, songs_json, created_at FROM shared_playlists WHERE id = ?').get(m[1]);
+    if (!row) return res.writeHead(404, { 'Content-Type': 'application/json' }).end(JSON.stringify({ error: 'Playlist not found' }));
+    return res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({
+      id: row.id,
+      name: row.name,
+      cover: row.cover || null,
+      songs: JSON.parse(row.songs_json),
+      createdAt: row.created_at,
+    }));
+  }
+  return res.writeHead(405).end();
+}
+
+function renderSharedPlaylistPage(row, reqOrigin) {
+  const songs = JSON.parse(row.songs_json);
+  const itemsHtml = songs.map((s, idx) => `
+    <li class="sp-row">
+      <span class="sp-num">${idx + 1}</span>
+      ${s.thumbnailUrl ? `<img class="sp-art" src="${escHtml(s.thumbnailUrl)}" alt="" loading="lazy">` : '<div class="sp-art"></div>'}
+      <div class="sp-meta">
+        <div class="sp-title">${escHtml(s.title)}</div>
+        <div class="sp-sub">${escHtml([s.artist, s.albumName].filter(Boolean).join(' · '))}</div>
+      </div>
+      <span class="sp-dur">${escHtml(s.durationText || '')}</span>
+    </li>`).join('');
+  return `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <link rel="icon" href="/mark.svg">
+  <link rel="stylesheet" href="/style.css">
+  <title>${escHtml(row.name)} · Blynx Music Playlist</title>
+  <style>
+    .sp-wrap { margin: 2.2rem auto 4rem; max-width: 48rem; }
+    .sp-hero { padding: clamp(1.4rem, 4vw, 2.2rem); margin-bottom: 1.2rem; }
+    .sp-hero h1 { margin: 0 0 .35rem; font-size: clamp(1.6rem, 4vw, 2.2rem); letter-spacing: -.04em; }
+    .sp-hero p { margin: 0; color: var(--soft); }
+    .sp-actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 1.15rem; }
+    .sp-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+    .sp-row { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-radius: 16px; background: #0f0f13; border: 1px solid #ffffff10; }
+    .sp-num { width: 22px; text-align: right; color: var(--soft); font-size: .82rem; flex-shrink: 0; }
+    .sp-art { width: 44px; height: 44px; border-radius: 10px; object-fit: cover; background: #1c1c24; flex-shrink: 0; }
+    .sp-meta { min-width: 0; flex: 1; }
+    .sp-title { font-weight: 620; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .sp-sub { font-size: .84rem; color: var(--soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .sp-dur { color: var(--soft); font-size: .82rem; flex-shrink: 0; }
+  </style>
+</head>
+<body>
+  <header class="header">
+    <div class="wrap nav">
+      <a class="brand" href="/"><img src="/mark.svg" width="34" height="34" alt="">Blynx Music</a>
+      <a class="button primary" href="blynxmusic://p/${escHtml(row.id)}">Open in Blynx Music</a>
+    </div>
+  </header>
+  <main class="wrap sp-wrap">
+    <section class="card sp-hero">
+      <h1>${escHtml(row.name)}</h1>
+      <p>${songs.length} ${songs.length === 1 ? 'song' : 'songs'} · Shared from Blynx Music</p>
+      <div class="sp-actions">
+        <a class="button primary" href="blynxmusic://p/${escHtml(row.id)}">Import into Blynx Music</a>
+        <button class="button" id="dl-m3u" type="button">Download M3U</button>
+        <a class="button" href="/api/shared-playlists/${escHtml(row.id)}" download="${escHtml(row.name)}.json">Download JSON</a>
+      </div>
+    </section>
+    <ol class="sp-list">${itemsHtml}</ol>
+  </main>
+  <script type="module">
+    const res = await fetch('/api/shared-playlists/${escHtml(row.id)}');
+    const data = await res.json();
+    document.querySelector('#dl-m3u').addEventListener('click', () => {
+      const lines = ['#EXTM3U', '#PLAYLIST:' + data.name];
+      for (const s of data.songs) {
+        lines.push('#EXTINF:-1,' + (s.artist ? s.artist + ' - ' : '') + s.title);
+        lines.push('https://music.youtube.com/watch?v=' + encodeURIComponent(s.videoId));
+      }
+      const blob = new Blob([lines.join('\\n') + '\\n'], { type: 'audio/x-mpegurl' });
+      const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: (data.name || 'playlist') + '.m3u8' });
+      a.click();
+    });
+  </script>
+</body>
+</html>`;
+}
+
 async function api(req, res, url) {
+  if (url.pathname.startsWith('/api/shared-playlists')) return handleSharedPlaylistsApi(req, res, url);
   if (url.pathname.startsWith('/api/auth/')) return auth.handle(req, res, url);
   // Never pass client-supplied identity headers to the worker.
   const headers = new Headers();
@@ -101,6 +246,16 @@ async function route(req, res) {
   if (path === '/' || path === '/index.html') {
     const html = readFileSync(join(base, 'public/index.html'), 'utf8').replaceAll('{{tag}}', manifest()?.tag_name || 'GitHub releases');
     return res.writeHead(200, {'Content-Type':'text/html; charset=utf-8'}).end(html);
+  }
+  if (path === '/changelog' || path === '/changelog/') {
+    return serve(req, res, join(base, 'public/changelog.html'));
+  }
+  const sharedMatch = path.match(/^\/p\/([A-Za-z0-9_-]{4,24})$/);
+  if (sharedMatch) {
+    const row = db.prepare('SELECT id, name, cover, songs_json, created_at FROM shared_playlists WHERE id = ?').get(sharedMatch[1]);
+    if (!row) return res.writeHead(404, { 'Content-Type': 'text/plain' }).end('Shared playlist not found');
+    const html = renderSharedPlaylistPage(row, requestOrigin(req, origin));
+    return res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(html);
   }
   if (path === '/LICENSE') return serve(req, res, join(base, '../../LICENSE'));
   if (/^\/(player|devices|together|pair|remote|backup)$/.test(path)) return res.writeHead(308, { Location: path + '/' + url.search }).end();

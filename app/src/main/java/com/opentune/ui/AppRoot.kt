@@ -295,6 +295,7 @@ fun AppRoot(vm: PlayerViewModel) {
             playNext = vm::playNext,
             addToQueue = vm::addToQueue,
             smartShuffle = { songs, source -> vm.smartShuffle(songs, source) },
+            seekTo = vm::seekTo,
         )
     }
     val openItem: (ShelfItem) -> Unit = remember(nav, vm) { { item ->
@@ -439,6 +440,17 @@ fun AppRoot(vm: PlayerViewModel) {
                 }
             }
             is LinkTarget.SpotifyImport -> nav.navigate("import?link=${Uri.encode(link.text)}")
+            is LinkTarget.SharedPlaylist -> {
+                playerOpen = false
+                runCatching { com.opentune.data.library.SharedPlaylists.importIntoLibrary(link.id) }
+                    .onSuccess { imported ->
+                        com.opentune.data.Pills.info("Imported “${imported.name}” (${imported.songs.size} songs)")
+                        nav.navigate("local/${imported.id}")
+                    }
+                    .onFailure {
+                        com.opentune.data.Pills.error(it.message ?: "Couldn't import shared playlist")
+                    }
+            }
             is LinkTarget.Together -> { playerOpen = false; nav.navigate("together?code=${link.code}") }
             is LinkTarget.Recognize -> { playerOpen = false; nav.navigate("recognize?listen=true") { launchSingleTop = true } }
             is LinkTarget.Player -> playerOpen = true

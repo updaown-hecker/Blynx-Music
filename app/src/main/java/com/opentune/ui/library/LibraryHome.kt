@@ -50,6 +50,8 @@ import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Link
+import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Swipe
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ThumbUp
@@ -1523,8 +1525,15 @@ private fun PlaylistHero(
 ) {
     com.opentune.ui.browse.ListHero(
         cover = { m ->
-            if (coverUrl != null) Artwork(coverUrl.artworkAt(com.opentune.data.model.PLAYER_ART_PX), m, shape = androidx.compose.ui.graphics.RectangleShape)
-            else com.opentune.ui.components.PlaylistCover(name, songs.map { it.thumbnailUrl }, m, androidx.compose.ui.graphics.RectangleShape, named = false)
+            PlaylistCoverSurface(
+                coverUrl = coverUrl,
+                name = name,
+                songCovers = songs.map { it.thumbnailUrl },
+                modifier = m,
+                shape = androidx.compose.ui.graphics.RectangleShape,
+                artPx = com.opentune.data.model.PLAYER_ART_PX,
+                named = false,
+            )
         },
     ) {
         run {
@@ -1560,6 +1569,7 @@ fun LocalPlaylistScreen(id: String, contentPadding: PaddingValues, actions: Song
     var deleting by remember { mutableStateOf(false) }
     var adding by remember { mutableStateOf(false) }
     var swipifying by remember { mutableStateOf(false) }
+    var customizingCover by remember { mutableStateOf(false) }
     var savingOnline by remember { mutableStateOf(false) }
     var choosingPrivacy by remember { mutableStateOf(false) }
     var privateShare by remember { mutableStateOf(false) }
@@ -1570,6 +1580,7 @@ fun LocalPlaylistScreen(id: String, contentPadding: PaddingValues, actions: Song
     }
     if (adding && playlist != null && playlist.spotifyId == null) AddSongsSheet(id, onDismiss = { adding = false })
     if (swipifying && playlist != null && playlist.spotifyId == null) SwipifySheet(id, actions, onDismiss = { swipifying = false })
+    if (customizingCover && playlist != null && playlist.spotifyId == null) PlaylistCoverPickerSheet(playlist, onDismiss = { customizingCover = false })
     // Changes made on YouTube Music since, once this page's own have gone.
     val remoteId = playlist?.remoteId
     val restricted = playlist?.restrictsPlayback == true
@@ -1677,7 +1688,25 @@ fun LocalPlaylistScreen(id: String, contentPadding: PaddingValues, actions: Song
             if (playlist.spotifyId != null) scope.launch(kotlinx.coroutines.Dispatchers.IO) { com.opentune.ui.spotify.SpotifyConnection.checkPlaylists() }
             else if (signedIn && remoteId != null) PlaylistSync.refresh(id)
         },
-        onAddSongs = { adding = true }, onSwipify = { swipifying = true }, onRename = { renaming = true }, onDelete = { deleting = true },
+        onAddSongs = { adding = true }, onSwipify = { swipifying = true }, onCustomizeCover = { customizingCover = true },
+        onShareWebLink = {
+            scope.launch {
+                com.opentune.data.Pills.info("Creating shareable link…")
+                runCatching { com.opentune.data.library.SharedPlaylists.publish(playlist) }
+                    .onSuccess { pub ->
+                        val send = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(android.content.Intent.EXTRA_SUBJECT, playlist.name)
+                            putExtra(android.content.Intent.EXTRA_TEXT, "${playlist.name} — listen in Blynx Music:\n${pub.url}")
+                        }
+                        context.startActivity(android.content.Intent.createChooser(send, "Share playlist link"))
+                    }
+                    .onFailure {
+                        com.opentune.data.Pills.error(it.message ?: "Couldn't create share link")
+                    }
+            }
+        },
+        onRename = { renaming = true }, onDelete = { deleting = true },
         onShare = share, onPrivacy = if (online) ({ choosingPrivacy = true }) else null,
         onLock = { moreOpen = false; lockOptions = true }, onDismiss = { moreOpen = false })
     // Where the playlist stands with YouTube Music, under its cover.
@@ -1717,7 +1746,7 @@ fun LocalPlaylistScreen(id: String, contentPadding: PaddingValues, actions: Song
     // Songs picked together (long press, then Select): the bar over the top acts on them.
     val selection = com.opentune.ui.components.rememberSongSelection()
     // The page's background as Settings ask for it, from the playlist's cover or its first song's.
-    com.opentune.ui.browse.ListPageTint(coverUrl = playlist.coverUrl ?: playlist.songs.firstOrNull()?.thumbnailUrl) {
+    com.opentune.ui.browse.ListPageTint(coverUrl = playlist.coverUrl?.takeUnless { it.startsWith("gradient:") } ?: playlist.songs.firstOrNull()?.thumbnailUrl) {
     androidx.compose.runtime.CompositionLocalProvider(com.opentune.ui.components.LocalSongSelection provides selection) {
         com.opentune.ui.components.GlassPage(Modifier.fillMaxSize().dismissPlaylistSearch(search), overlay = {
             com.opentune.ui.browse.PlaylistSearchHeader(search) {
@@ -1844,6 +1873,8 @@ private fun LocalListMoreSheet(
     onRefresh: () -> Unit,
     onAddSongs: () -> Unit,
     onSwipify: () -> Unit,
+    onCustomizeCover: () -> Unit,
+    onShareWebLink: () -> Unit,
     onRename: () -> Unit,
     onDelete: () -> Unit,
     onShare: () -> Unit,
@@ -1860,8 +1891,7 @@ private fun LocalListMoreSheet(
         startExpanded = true,
         header = {
             Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (playlist.coverUrl != null) Artwork(playlist.coverUrl.artworkAt(com.opentune.data.model.ROW_ART_PX), Modifier.size(56.dp))
-                else com.opentune.ui.components.PlaylistCover(playlist.name, songs.map { it.thumbnailUrl }, Modifier.size(56.dp))
+                PlaylistCoverSurface(playlist.coverUrl, playlist.name, songs.map { it.thumbnailUrl }, Modifier.size(56.dp), shape = MaterialTheme.shapes.small)
                 Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f)) {
                     Text(playlist.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -1891,8 +1921,10 @@ private fun LocalListMoreSheet(
             if (!spotify) {
                 com.opentune.ui.components.MenuRow(Icons.Rounded.Swipe, "Clean up / Discover") { close(); onSwipify() }
                 com.opentune.ui.components.MenuRow(Icons.Rounded.Add, "Add songs") { close(); onAddSongs() }
+                com.opentune.ui.components.MenuRow(Icons.Rounded.Palette, "Customize cover") { close(); onCustomizeCover() }
                 com.opentune.ui.components.MenuRow(Icons.Rounded.Edit, "Rename") { close(); onRename() }
             }
+            com.opentune.ui.components.MenuRow(Icons.Rounded.Link, "Share link (music.blynx.vip)") { close(); onShareWebLink() }
             com.opentune.ui.components.MenuRow(Icons.Rounded.Share, "Share") { close(); onShare() }
             val privacyTap = onPrivacy
             if (privacyTap != null) {

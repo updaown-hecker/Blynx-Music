@@ -42,6 +42,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Swipe
 import androidx.compose.material3.CircularProgressIndicator
 import com.opentune.ui.theme.Icon
 import androidx.compose.material3.MaterialTheme
@@ -199,6 +200,25 @@ fun AddSongsButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
         Icon(Icons.AutoMirrored.Rounded.PlaylistAdd, null, modifier = Modifier.size(22.dp))
         Spacer(Modifier.width(8.dp))
         Text("Add songs", style = MaterialTheme.typography.labelLarge)
+    }
+}
+
+/** Opens [SwipifySheet] to clean up or discover similar songs for a self-made playlist. */
+@Composable
+fun SwipifyButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val haptics = rememberHaptics()
+    Row(
+        modifier
+            .height(44.dp)
+            .clip(CircleShape)
+            .background(MaterialTheme.colorScheme.primaryContainer)
+            .clickable { haptics.tick(); onClick() }
+            .padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Rounded.Swipe, null, modifier = Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onPrimaryContainer)
+        Spacer(Modifier.width(8.dp))
+        Text("Swipify", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onPrimaryContainer)
     }
 }
 
@@ -458,11 +478,14 @@ fun ListTools(
     onPrivacy: (() -> Unit)? = null,
     /** False when the page's own button row already offers the download, as the hero pages' does. */
     showDownload: Boolean = true,
+    /** Opens Swipify for a self-made playlist. */
+    onSwipify: (() -> Unit)? = null,
 ) {
     androidx.compose.foundation.layout.FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (saved != null) ListHeart(saved, onSave)
         if (onPrivacy != null) com.opentune.ui.components.PrivacyButton(privacy, onPrivacy)
         if (onAddSongs != null) AddSongsButton(onAddSongs)
+        if (onSwipify != null) SwipifyButton(onSwipify)
         if (showDownload && songs.isNotEmpty()) DownloadAllButton(songs, list = list)
         if (onShare != null) RoundToolButton(Icons.Rounded.Share, "Share", onShare)
     }

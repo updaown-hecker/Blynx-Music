@@ -50,6 +50,7 @@ import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Swipe
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ThumbUp
 import androidx.compose.material.icons.rounded.Close
@@ -1558,6 +1559,7 @@ fun LocalPlaylistScreen(id: String, contentPadding: PaddingValues, actions: Song
     var renaming by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
     var adding by remember { mutableStateOf(false) }
+    var swipifying by remember { mutableStateOf(false) }
     var savingOnline by remember { mutableStateOf(false) }
     var choosingPrivacy by remember { mutableStateOf(false) }
     var privateShare by remember { mutableStateOf(false) }
@@ -1567,6 +1569,7 @@ fun LocalPlaylistScreen(id: String, contentPadding: PaddingValues, actions: Song
         return
     }
     if (adding && playlist != null && playlist.spotifyId == null) AddSongsSheet(id, onDismiss = { adding = false })
+    if (swipifying && playlist != null && playlist.spotifyId == null) SwipifySheet(id, actions, onDismiss = { swipifying = false })
     // Changes made on YouTube Music since, once this page's own have gone.
     val remoteId = playlist?.remoteId
     val restricted = playlist?.restrictsPlayback == true
@@ -1665,6 +1668,7 @@ fun LocalPlaylistScreen(id: String, contentPadding: PaddingValues, actions: Song
             showDownload = false,
             privacy = playlist.privacy,
             onPrivacy = null,
+            onSwipify = if (playlist.spotifyId == null) ({ swipifying = true }) else null,
         )
     }
     if (moreOpen) LocalListMoreSheet(playlist, songs, actions,
@@ -1673,7 +1677,7 @@ fun LocalPlaylistScreen(id: String, contentPadding: PaddingValues, actions: Song
             if (playlist.spotifyId != null) scope.launch(kotlinx.coroutines.Dispatchers.IO) { com.opentune.ui.spotify.SpotifyConnection.checkPlaylists() }
             else if (signedIn && remoteId != null) PlaylistSync.refresh(id)
         },
-        onAddSongs = { adding = true }, onRename = { renaming = true }, onDelete = { deleting = true },
+        onAddSongs = { adding = true }, onSwipify = { swipifying = true }, onRename = { renaming = true }, onDelete = { deleting = true },
         onShare = share, onPrivacy = if (online) ({ choosingPrivacy = true }) else null,
         onLock = { moreOpen = false; lockOptions = true }, onDismiss = { moreOpen = false })
     // Where the playlist stands with YouTube Music, under its cover.
@@ -1839,6 +1843,7 @@ private fun LocalListMoreSheet(
     actions: SongActions,
     onRefresh: () -> Unit,
     onAddSongs: () -> Unit,
+    onSwipify: () -> Unit,
     onRename: () -> Unit,
     onDelete: () -> Unit,
     onShare: () -> Unit,
@@ -1884,6 +1889,7 @@ private fun LocalListMoreSheet(
                 com.opentune.data.Pills.done(com.opentune.i18n.Tr.f("Downloading {0} songs", songs.size), context)
             }
             if (!spotify) {
+                com.opentune.ui.components.MenuRow(Icons.Rounded.Swipe, "Swipify") { close(); onSwipify() }
                 com.opentune.ui.components.MenuRow(Icons.Rounded.Add, "Add songs") { close(); onAddSongs() }
                 com.opentune.ui.components.MenuRow(Icons.Rounded.Edit, "Rename") { close(); onRename() }
             }

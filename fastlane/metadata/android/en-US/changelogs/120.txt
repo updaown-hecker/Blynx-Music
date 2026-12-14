@@ -1,0 +1,1 @@
+• Swipify for your playlists: swipe through a jelly-spring card deck inside any self-made playlist to Clean up existing songs (swipe right to Keep, left to Remove) or Discover similar and new songs to add (swipe right to Add, left to Skip), with instant Listen preview and full Undo.

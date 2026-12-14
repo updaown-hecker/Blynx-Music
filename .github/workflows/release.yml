@@ -55,8 +55,11 @@ jobs:
           EXPECTED_CERT: ${{ vars.BLYNX_ANDROID_CERT_SHA256 }}
         run: |
           version=$(sed -n 's/^[[:space:]]*versionName = "\([0-9.]*\)".*/\1/p' app/build.gradle.kts)
+          version_code=$(sed -n 's/^[[:space:]]*versionCode = \([0-9]*\).*/\1/p' app/build.gradle.kts)
           [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          [[ "$version_code" =~ ^[0-9]+$ ]]
           echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "version_code=$version_code" >> "$GITHUB_OUTPUT"
 
           umask 077
           keystore=$(mktemp "$RUNNER_TEMP/blynx-signing.XXXXXX")
@@ -93,10 +96,15 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.apks.outputs.version }}
+          VERSION_CODE: ${{ steps.apks.outputs.version_code }}
         run: |
+          notes_file="fastlane/metadata/android/en-US/changelogs/$VERSION_CODE.txt"
+          if [[ ! -s "$notes_file" ]]; then
+            notes_file="docs/test-release-notes.md"
+          fi
           gh release create "v$VERSION" release/*.apk release/SHA256SUMS.txt release/SIGNING-CERTIFICATE.txt \
             --target "$GITHUB_SHA" --title "Blynx Music $VERSION" \
-            --prerelease --notes-file docs/test-release-notes.md
+            --prerelease --notes-file "$notes_file"
       - uses: actions/upload-artifact@v4
         with:
           name: android-website-packages

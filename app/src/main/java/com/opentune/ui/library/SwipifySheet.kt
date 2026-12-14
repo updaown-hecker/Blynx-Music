@@ -51,6 +51,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -63,6 +64,7 @@ import com.opentune.data.library.SwipifySuggestion
 import com.opentune.data.model.Song
 import com.opentune.data.model.artworkAt
 import com.opentune.data.settings.AppSettings
+import com.opentune.playback.preloadTrackToCache
 import com.opentune.ui.browse.SongActions
 import com.opentune.ui.components.Artwork
 import com.opentune.ui.components.SwipeDeck
@@ -96,6 +98,7 @@ fun SwipifySheet(
     onDismiss: () -> Unit,
     initialMode: SwipifyMode? = null,
     discoverFetcher: (suspend (List<Song>, Set<String>, Int) -> List<SwipifySuggestion>)? = null,
+    onPreload: (suspend (Song) -> Unit)? = null,
 ) {
     Dialog(
         onDismissRequest = onDismiss,
@@ -110,6 +113,7 @@ fun SwipifySheet(
             onDismiss = onDismiss,
             initialMode = initialMode,
             discoverFetcher = discoverFetcher,
+            onPreload = onPreload,
         )
     }
 }
@@ -121,7 +125,9 @@ internal fun SwipifyScreen(
     onDismiss: () -> Unit,
     initialMode: SwipifyMode? = null,
     discoverFetcher: (suspend (List<Song>, Set<String>, Int) -> List<SwipifySuggestion>)? = null,
+    onPreload: (suspend (Song) -> Unit)? = null,
 ) {
+    val context = LocalContext.current
     val playlists by LibraryStore.playlists.collectAsState()
     val ui by AppSettings.ui.collectAsState()
     val scope = rememberCoroutineScope()
@@ -207,10 +213,12 @@ internal fun SwipifyScreen(
 
     // Automatically fetch the first Discover batch when switching to Discover,
     // and top up when the user gets close to the end of the stack.
-    val discoverRemainingCount = remember(discoverCards.size, discoverDecisions.size) {
-        val decided = discoverDecisions.mapTo(HashSet()) { it.id }
-        discoverCards.count { it.id !in decided }
-    }
+    val discoverDecidedIds = remember(discoverDecisions) { discoverDecisions.mapTo(HashSet()) { it.id } }
+    val discoverRemaining = discoverCards.filter { it.id !in discoverDecidedIds }
+    val discoverRemainingCount = discoverRemaining.size
+    val topDiscoverCard = discoverRemaining.firstOrNull()
+    val nextDiscoverCard = discoverRemaining.getOrNull(1)
+
     LaunchedEffect(mode, discoverLoadedOnce, discoverRemainingCount) {
         if (mode == SwipifyMode.DISCOVER && !discoverLoading) {
             if (!discoverLoadedOnce) {
@@ -218,6 +226,31 @@ internal fun SwipifyScreen(
             } else if (discoverRemainingCount in 1..3 && discoverRound < 6) {
                 loadMoreDiscover(resetError = false)
             }
+        }
+    }
+
+    // Auto-play the top Discover card as soon as it appears or becomes active after a swipe/undo.
+    var lastAutoPlayedDiscoverId by remember(playlistId) { mutableStateOf<String?>(null) }
+    LaunchedEffect(mode, topDiscoverCard?.id) {
+        if (mode != SwipifyMode.DISCOVER) {
+            lastAutoPlayedDiscoverId = null
+            return@LaunchedEffect
+        }
+        val top = topDiscoverCard ?: return@LaunchedEffect
+        if (lastAutoPlayedDiscoverId == top.id) return@LaunchedEffect
+        lastAutoPlayedDiscoverId = top.id
+        val upcoming = discoverRemaining.take(3).map { it.song }
+        actions.playAll(upcoming, 0, false, "Discover")
+    }
+
+    // Pre-download the next Discover card into AudioCache so swiping to it starts playing immediately.
+    LaunchedEffect(mode, nextDiscoverCard?.song?.videoId) {
+        if (mode != SwipifyMode.DISCOVER) return@LaunchedEffect
+        val nextSong = nextDiscoverCard?.song ?: return@LaunchedEffect
+        if (onPreload != null) {
+            onPreload(nextSong)
+        } else {
+            preloadTrackToCache(context, nextSong.videoId)
         }
     }
 

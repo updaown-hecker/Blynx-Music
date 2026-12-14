@@ -81,6 +81,30 @@ object WhatsNew {
 
     /** Newest first. Add the coming version's notes at the top when releasing. */
     val NOTES: List<Pair<String, List<Note>>> = listOf(
+        "1.2.20" to listOf(
+            Note(Icons.Rounded.FastForward, "Instant Discover playback", "In Clean up / Discover, the next song in Discover pre-buffers into the audio cache and each new card starts playing automatically as soon as you swipe to it."),
+            Note(Icons.Rounded.NewReleases, "Accurate update notes", "Update downloads and What's New now show each Blynx Music release's own changelog."),
+        ),
+        "1.2.19" to listOf(
+            Note(Icons.Rounded.Swipe, "Clean up / Discover", "Renamed playlist Swipify to Clean up / Discover, fixed Undo so the last swiped song always flies back into the deck, and skipped Discover suggestions that share a title with a song already in your playlist."),
+        ),
+        "1.2.18" to listOf(
+            Note(Icons.Rounded.Swipe, "Swipe deck for playlists", "Added a jelly-spring card deck inside self-made playlists to Clean up existing songs (Keep or Remove) and Discover similar new songs to add, with instant preview and Undo."),
+        ),
+        "1.2.17" to listOf(
+            Note(Icons.Rounded.Download, "Automatic two-way cloud sync", "Likes, playlists, saved lists, listening history and settings merge cleanly across your Android devices and music.blynx.vip/backup/ without overwriting offline edits."),
+            Note(Icons.Rounded.FastForward, "Faster app startup", "Library and listening history now load off the main thread when opening the app."),
+        ),
+        "1.2.15" to listOf(
+            Note(Icons.Rounded.NewReleases, "Startup diagnostics", "Export diagnostics now records main-thread pauses and first-frame timing so slow launches can be pinpointed."),
+        ),
+        "1.2.14" to listOf(
+            Note(Icons.Rounded.Mic, "Recognize into playlists", "Name a song playing nearby right from a playlist's Add songs sheet and add it straight in."),
+            Note(Icons.Rounded.FastForward, "Smoother launch", "Background checks on opening the app now run one at a time."),
+        ),
+        "1.2.13" to listOf(
+            Note(Icons.Rounded.Lyrics, "Credits, queue & lyrics polish", "View song credits, keep lyrics awake during playback, drag shuffled songs, and improved liked-song sync and rapid skipping."),
+        ),
         "0.4.17" to listOf(
             Note(Icons.Rounded.Notifications, "In the status bar", "On Android 16 and newer, the playing song shows as a Live Update: a chip in the status bar counts down the time left, and the lock screen shows a bar in the cover's colour. Turn it off in Settings › Playback."),
             Note(Icons.Rounded.VisibilityOff, "Not interested", "A song's menu can now keep that song, or everything by its artist, out of radio, mixes and Home. Your own playlists, likes and downloads stay as they are. Undo it in Settings › Playback › Hidden songs and artists."),

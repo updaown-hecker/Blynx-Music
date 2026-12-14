@@ -1,0 +1,2 @@
+• Instant Discover playback: in Clean up / Discover, the next Discover song pre-downloads into the audio cache and each new card starts playing automatically as soon as you swipe to it.
+• Accurate update logs: update downloads and What's New now show each Blynx Music version's own release notes instead of the old 1.2.13 notes.

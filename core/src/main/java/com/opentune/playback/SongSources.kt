@@ -13,12 +13,16 @@ import androidx.media3.datasource.HttpDataSource
 import androidx.media3.datasource.ResolvingDataSource
 import androidx.media3.datasource.TransferListener
 import androidx.media3.datasource.cache.CacheDataSource
+import androidx.media3.datasource.cache.CacheWriter
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import com.opentune.data.Http
 import com.opentune.data.innertube.StreamResolver
 import com.opentune.data.lossless.ExternalStreams
 import java.io.IOException
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 
 /**
  * Where songs are read from: an `opentune://track/<id>` item through the
@@ -142,5 +146,42 @@ internal class SchemeRoutingDataSource(
     ) : DataSource.Factory {
         override fun createDataSource(): DataSource =
             SchemeRoutingDataSource(streams.createDataSource(), local.createDataSource())
+    }
+}
+
+/**
+ * Pre-resolves [videoId] and downloads its opening [bytes] directly into
+ * [AudioCache] so the next card in Discover starts playing instantaneously
+ * when swiped to, without adding a permanent entry to Downloads.
+ */
+@OptIn(UnstableApi::class)
+suspend fun preloadTrackToCache(
+    context: Context,
+    videoId: String,
+    bytes: Long = 768L * 1024L,
+) = withContext(Dispatchers.IO) {
+    if (videoId.isBlank()) return@withContext
+    val appContext = context.applicationContext
+    val uri = trackUri(videoId)
+    val cacheKey = cacheKeyOf(uri) ?: return@withContext
+    // Skip if the opening chunk is already cached on disk.
+    if (AudioCache.get(appContext).getCachedBytes(cacheKey, 0L, bytes) >= bytes / 2) return@withContext
+    runCatching { StreamResolver.resolve(videoId) }
+        .onFailure { if (it is CancellationException) throw it }
+    val dataSource = SongSources(appContext).cached.createDataSource()
+    val spec = DataSpec.Builder()
+        .setUri(uri)
+        .setKey(cacheKey)
+        .setPosition(0L)
+        .setLength(bytes)
+        .build()
+    val writer = CacheWriter(dataSource, spec, null, null)
+    try {
+        writer.cache()
+    } catch (e: CancellationException) {
+        writer.cancel()
+        throw e
+    } catch (_: Exception) {
+        // Best-effort prefetch; playback still resolves normally if prefetch fails.
     }
 }

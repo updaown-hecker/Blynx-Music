@@ -47,6 +47,7 @@ class SwipifyTest {
     private val discoveredSongs = listOf(
         SwipifySuggestion(Song("ccccccccccc", "Baarishein", "Anuv Jain", null, "3:27"), "Similar to Husn"),
         SwipifySuggestion(Song("ddddddddddd", "Starboy", "The Weeknd", null, "3:50"), "Similar to Kesariya"),
+        SwipifySuggestion(Song("eeeeeeeeeee", "After Hours", "The Weeknd", null, "6:01"), "Similar to Kesariya"),
     )
 
     @Before
@@ -131,15 +132,24 @@ class SwipifyTest {
 
     @Test
     fun discoverAddsSongAndUndoRemovesIt() {
+        val autoPlayed = mutableListOf<String>()
+        val preloaded = mutableListOf<String>()
         compose.setContent {
             OpenTuneTheme(ThemeSettings()) {
                 Surface(color = MaterialTheme.colorScheme.background) {
                     SwipifyScreen(
                         playlistId = playlistId,
-                        actions = SongActions(null, false, { _, _, _, _ -> }, {}, {}),
+                        actions = SongActions(
+                            currentVideoId = null,
+                            isPlaying = false,
+                            playAll = { songs, idx, _, _ -> autoPlayed += songs[idx].videoId },
+                            playNext = {},
+                            addToQueue = {},
+                        ),
                         onDismiss = {},
                         initialMode = SwipifyMode.DISCOVER,
                         discoverFetcher = { _, _, _ -> discoveredSongs },
+                        onPreload = { song -> preloaded += song.videoId },
                     )
                 }
             }
@@ -147,21 +157,28 @@ class SwipifyTest {
 
         compose.waitForIdle()
         compose.onNodeWithText("Baarishein").assertExists()
+        // First card auto-plays immediately and the second card is preloaded.
+        assertEquals(listOf("ccccccccccc"), autoPlayed)
+        assertEquals(listOf("ddddddddddd"), preloaded)
 
-        // Add first suggestion.
+        // Add first suggestion -> second card auto-plays and third card preloads.
         compose.onNodeWithContentDescription("Add").performClick()
         compose.waitForIdle()
         assertTrue(LibraryStore.playlist(playlistId)!!.songs.any { it.videoId == "ccccccccccc" })
+        assertEquals(listOf("ccccccccccc", "ddddddddddd"), autoPlayed)
+        assertEquals(listOf("ddddddddddd", "eeeeeeeeeee"), preloaded)
 
-        // Undo removes the just-added suggestion.
+        // Undo removes the just-added suggestion and auto-plays it again.
         compose.onNodeWithContentDescription("Undo").performClick()
         compose.waitForIdle()
         assertTrue(LibraryStore.playlist(playlistId)!!.songs.none { it.videoId == "ccccccccccc" })
+        assertEquals(listOf("ccccccccccc", "ddddddddddd", "ccccccccccc"), autoPlayed)
 
-        // Skip leaves the playlist unchanged.
+        // Skip leaves the playlist unchanged and advances playback to the next card.
         compose.onNodeWithContentDescription("Skip").performClick()
         compose.waitForIdle()
         assertEquals(listOf("aaaaaaaaaaa", "bbbbbbbbbbb"), LibraryStore.playlist(playlistId)!!.songs.map { it.videoId })
+        assertEquals("ddddddddddd", autoPlayed.last())
     }
 
     @Test

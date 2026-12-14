@@ -76,7 +76,7 @@ fun appLayout(
         docked -> NowPlaying.PANE
         else -> NowPlaying.BAR
     }
-    return AppLayout(width, NavChrome.RAIL, nowPlaying, if (width == WidthClass.MEDIUM) 720 else 840)
+    return AppLayout(width, NavChrome.RAIL, nowPlaying, if (width == WidthClass.MEDIUM) 720 else 1040)
 }
 
 /**

@@ -90,4 +90,11 @@ class WindowLayoutTest {
         assertEquals(2, gridColumns(0f))
     }
 
+    @Test fun tabletPaneScalesDownOnMidSizeScreens() {
+        assertEquals(328, paneWidthFor(900).value.toInt())
+        assertEquals(360, paneWidthFor(1100).value.toInt())
+        assertEquals(380, paneWidthFor(1280).value.toInt())
+        assertEquals(1040, appLayout(1280, 800, hasSong = true).contentMaxWidthDp)
+    }
+
 }

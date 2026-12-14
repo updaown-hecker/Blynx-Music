@@ -1,5 +1,8 @@
 # Blynx Music Changelog
 
+## 1.2.23
+- **Much better tablet & foldable layout**: The docked side player now scales smoothly to fit mid-size tablets and foldables without cramping the page, Library playlists scale to 3–5 columns instead of 2 giant cards, Home Speed Dial switches to a compact 4–5 column grid, playlist/album hero covers are capped so Play and songs stay in view, and wide pages use up to `1040dp` with a cleanly centered bottom mini-player.
+
 ## 1.2.22
 - **Shareable playlist links (`music.blynx.vip/p/<id>`)**: Share any playlist as a clean web link from the app or `/backup/` — anyone can preview the tracklist, export M3U/JSON, or tap **Import into Blynx Music** to open and save it straight into their library.
 - **Discover Play from Hook & Mood filters**: Toggle **Play from hook** in Clean up / Discover to jump straight to ~30% into each track, and filter recommendations by **All**, **Upbeat**, **Chill**, or **Deep cuts** with tactile haptic feedback.

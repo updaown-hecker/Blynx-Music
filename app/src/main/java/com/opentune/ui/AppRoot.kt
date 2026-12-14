@@ -504,9 +504,11 @@ fun AppRoot(vm: PlayerViewModel) {
     val direction = androidx.compose.ui.platform.LocalLayoutDirection.current
     val safe = WindowInsets.safeDrawing.asPaddingValues()
     val startGutter = if (layout.nav == NavChrome.RAIL && chromeRoute) RAIL_GUTTER + safe.calculateStartPadding(direction) else 0.dp
+    val windowWidthDp = window.width.value.toInt()
+    val paneWidth = paneWidthFor(windowWidthDp)
     val endGutterTarget = when {
         !chromeRoute -> 0.dp
-        layout.nowPlaying == NowPlaying.PANE -> PANE_GUTTER + safe.calculateEndPadding(direction)
+        layout.nowPlaying == NowPlaying.PANE -> paneGutterFor(windowWidthDp) + safe.calculateEndPadding(direction)
         layout.nowPlaying == NowPlaying.STRIP -> STRIP_GUTTER + safe.calculateEndPadding(direction)
         else -> 0.dp
     }
@@ -927,10 +929,15 @@ fun AppRoot(vm: PlayerViewModel) {
                     Column(
                         Modifier.align(Alignment.BottomCenter).then(pageArea).fillMaxWidth()
                             .navigationBarsPadding().padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         starCard()
                         if (layout.nowPlaying == NowPlaying.BAR) {
-                            MiniPlayerBar(vm, onExpand = { openPlayer(false) }, modifier = Modifier.fillMaxWidth().height(CHROME_MINI_HEIGHT))
+                            MiniPlayerBar(
+                                vm,
+                                onExpand = { openPlayer(false) },
+                                modifier = Modifier.widthIn(max = 640.dp).fillMaxWidth().height(CHROME_MINI_HEIGHT),
+                            )
                         }
                     }
                 }
@@ -952,7 +959,7 @@ fun AppRoot(vm: PlayerViewModel) {
                 exit = if (chromeUi.reduceAnimation) fadeOut(tween(120)) else slideOutHorizontally(tween(320, easing = androidx.compose.animation.core.FastOutLinearInEasing)) { it } + fadeOut(tween(260)),
                 modifier = Modifier.align(Alignment.CenterEnd),
             ) {
-                PlayerPaneFrame {
+                PlayerPaneFrame(width = paneWidth) {
                     PlayerScreen(
                         vm,
                         onCollapse = { paneCollapsed = true },

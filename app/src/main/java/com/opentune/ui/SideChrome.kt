@@ -65,14 +65,22 @@ private val RAIL_GAP = 12.dp
 /** Space between the side chrome and the screen's edge, and between it and the page. */
 private val SIDE_MARGIN = 12.dp
 
-/** How wide the docked player is, and its strip when folded away. */
+/** How wide the docked player is at full size, and its strip when folded away. */
 val PANE_WIDTH = 380.dp
 private val STRIP_WIDTH = 72.dp
+
+/** Responsive docked player width so 840–1050dp tablets and foldables keep plenty of room for the page. */
+fun paneWidthFor(windowWidthDp: Int): Dp = when {
+    windowWidthDp < 1040 -> 328.dp
+    windowWidthDp < 1240 -> 360.dp
+    else -> PANE_WIDTH
+}
 
 /** Room the rail takes from the page's start, insets aside. */
 val RAIL_GUTTER = SIDE_MARGIN + RAIL_WIDTH + SIDE_MARGIN
 /** Room the docked player or its strip takes from the page's end, insets aside. */
 val PANE_GUTTER = SIDE_MARGIN + PANE_WIDTH + SIDE_MARGIN
+fun paneGutterFor(windowWidthDp: Int): Dp = SIDE_MARGIN + paneWidthFor(windowWidthDp) + SIDE_MARGIN
 val STRIP_GUTTER = SIDE_MARGIN + STRIP_WIDTH + SIDE_MARGIN
 
 /**
@@ -166,14 +174,14 @@ fun NavRail(
  * doesn't pad for again.
  */
 @Composable
-fun PlayerPaneFrame(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+fun PlayerPaneFrame(modifier: Modifier = Modifier, width: Dp = PANE_WIDTH, content: @Composable () -> Unit) {
     val shape = RoundedCornerShape(28.dp)
     Box(
         modifier
             .fillMaxHeight()
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical + WindowInsetsSides.End))
             .padding(vertical = 8.dp, horizontal = SIDE_MARGIN)
-            .width(PANE_WIDTH)
+            .width(width)
             .shadow(18.dp, shape, clip = false, ambientColor = Color.Black.copy(alpha = 0.35f), spotColor = Color.Black.copy(alpha = 0.45f))
             .clip(shape)
             .background(MaterialTheme.colorScheme.surfaceContainer),

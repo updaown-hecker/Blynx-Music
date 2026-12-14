@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
@@ -534,7 +535,7 @@ internal fun ListHero(
     info: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit,
 ) {
     if (fullListCover()) {
-        val heroHeight = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * COLLECTION_HERO_FRACTION).dp
+        val heroHeight = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * COLLECTION_HERO_FRACTION).dp.coerceAtMost(420.dp)
         Box(Modifier.fillMaxWidth().height(heroHeight)) {
             // The cover melts into the page behind it, with no edge where it ends.
             Box(Modifier.fillMaxSize().meltIntoPage()) {
@@ -559,7 +560,7 @@ internal fun ListHero(
         ) {
             val frame = androidx.compose.foundation.shape.RoundedCornerShape(18.dp)
             Box(
-                Modifier.fillMaxWidth(FRAMED_COVER_WIDTH).aspectRatio(1f)
+                Modifier.widthIn(max = 280.dp).fillMaxWidth(FRAMED_COVER_WIDTH).aspectRatio(1f)
                     .shadow(22.dp, frame, ambientColor = Color.Black.copy(alpha = 0.3f), spotColor = Color.Black.copy(alpha = 0.3f))
                     .clip(frame),
             ) { cover(Modifier.fillMaxSize()) }

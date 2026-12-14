@@ -86,6 +86,9 @@ object WhatsNew {
 
     /** Newest first. Built-in fallback when offline before changelog.md is cached. */
     val NOTES: List<Pair<String, List<Note>>> = listOf(
+        "1.2.23" to listOf(
+            Note(Icons.Rounded.TabletAndroid, "Polished tablet & foldable layout", "Docked side player scales cleanly on mid-size tablets, Library playlists expand to 3–5 columns, Speed Dial uses a compact 4–5 column grid, and playlist/album hero covers stay sized so tracks remain in view."),
+        ),
         "1.2.22" to listOf(
             Note(Icons.Rounded.NewReleases, "Shareable playlist links", "Share any playlist via music.blynx.vip/p/<id> from the app or /backup/. Friends can preview the songs, export M3U/JSON, or import it straight into Blynx Music with one tap."),
             Note(Icons.Rounded.FastForward, "Discover Play from Hook & Moods", "Jump straight to the chorus (~30% in) with Play from hook, and filter Discover suggestions by All, Upbeat, Chill, or Deep cuts."),

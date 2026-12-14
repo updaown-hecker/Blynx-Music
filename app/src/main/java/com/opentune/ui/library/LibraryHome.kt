@@ -540,14 +540,14 @@ fun AllPlaylistsScreen(
         coverUrl?.let { CoverWash(it, accent, Modifier.fillMaxWidth().height(440.dp)) }
         androidx.compose.foundation.lazy.grid.LazyVerticalGrid(
             state = grid,
-            // Two tiles to a row, or one playlist to a line when Library shows them as a list.
-            columns = androidx.compose.foundation.lazy.grid.GridCells.Fixed(if (asList) 1 else 2),
+            // Two tiles to a row on phones, scaling cleanly to 3–5 columns on tablets, or one to a line as a list.
+            columns = if (asList) androidx.compose.foundation.lazy.grid.GridCells.Fixed(1) else androidx.compose.foundation.lazy.grid.GridCells.Adaptive(168.dp),
             contentPadding = contentPadding,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalArrangement = Arrangement.spacedBy(if (asList) 0.dp else 10.dp),
             modifier = Modifier.fillMaxSize().padding(horizontal = if (asList) 0.dp else 10.dp),
         ) {
-            item(key = "header", span = { full }) {
+            item(key = "header", span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
                 PageHeader(if (spotify) "Spotify" else com.opentune.ui.theme.tr("Playlists"), onBack = onBack, actions = {
                     // Sorting and the account in one glass pill, as on Library.
                     Row(
@@ -571,16 +571,16 @@ fun AllPlaylistsScreen(
                 })
             }
             // What the check is doing, in a small pill under the title; then what it found, briefly.
-            if (spotify) item(key = "syncing", span = { full }) { com.opentune.ui.spotify.SpotifySyncPill(spotifySync) }
+            if (spotify) item(key = "syncing", span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) { com.opentune.ui.spotify.SpotifySyncPill(spotifySync) }
             // The same for YouTube Music's: a bar while it loads, and a line with a way to try again when it didn't.
-            if (!spotify && library == YouTubeLoad.Loading) item(key = "yt-loading", span = { full }) {
+            if (!spotify && library == YouTubeLoad.Loading) item(key = "yt-loading", span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
                 androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(2.dp))
             }
             if (!spotify && signedIn && library != YouTubeLoad.Loading) {
                 val ytRows = shown.count { it.source == "YouTube Music" }
                 val problem = (library as? YouTubeLoad.Failed)?.reason
                     ?: if (ytRows == 0 && library == YouTubeLoad.Done) "No YouTube Music playlists were found on this account." else null
-                if (problem != null) item(key = "yt-problem", span = { full }) {
+                if (problem != null) item(key = "yt-problem", span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
                     Row(
                         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp).clip(RoundedCornerShape(16.dp))
                             .background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(start = 16.dp, top = 6.dp, bottom = 6.dp, end = 6.dp),
@@ -594,7 +594,7 @@ fun AllPlaylistsScreen(
                     }
                 }
             }
-            if (!spotify) item(key = "playlist-import", span = { full }) {
+            if (!spotify) item(key = "playlist-import", span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
                 Row(
                     Modifier.fillMaxWidth().padding(horizontal = if (asList) 16.dp else 0.dp, vertical = 6.dp)
                         .clip(RoundedCornerShape(20.dp))
@@ -618,7 +618,7 @@ fun AllPlaylistsScreen(
                 }
             }
             if (spotify) {
-                if (shown.isEmpty()) item(key = "spotify-empty", span = { full }) {
+                if (shown.isEmpty()) item(key = "spotify-empty", span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
                     Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
                         androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(com.opentune.R.drawable.ic_spotify), null, Modifier.size(72.dp))
                         Text(

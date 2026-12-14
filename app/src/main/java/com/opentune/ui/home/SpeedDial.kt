@@ -88,7 +88,6 @@ internal fun SpeedDialSection(
 ) {
     val shown = items.take(SpeedDial.ON_HOME)
     if (shown.isEmpty()) return
-    val pageCount = (shown.size + PER_PAGE - 1) / PER_PAGE
     Column(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp)) {
         Row(
             Modifier.fillMaxWidth().clickable(onClickLabel = "Show all", onClick = onOpenAll).padding(horizontal = 16.dp, vertical = 8.dp),
@@ -104,43 +103,53 @@ internal fun SpeedDialSection(
             }
             Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, "Show all", Modifier.size(28.dp))
         }
-        val pager = rememberPagerState(pageCount = { pageCount })
         BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 8.dp)) {
-            val tile = (maxWidth - SIDE * 2 - GAP * 2) / 3
-            // Reserve only occupied rows. A short page must not leave two blank rows
+            val cols = when {
+                maxWidth >= 660.dp -> 5
+                maxWidth >= 480.dp -> 4
+                else -> 3
+            }
+            val rowsPerPage = if (cols >= 4) 2 else 3
+            val perPage = cols * rowsPerPage
+            val pageCount = (shown.size + perPage - 1) / perPage
+            val pager = rememberPagerState(pageCount = { pageCount })
+            val tile = ((maxWidth - SIDE * 2 - GAP * (cols - 1)) / cols).coerceAtMost(176.dp)
+            // Reserve only occupied rows. A short page must not leave blank rows
             // between Speed dial and Quick picks; ease the height when paging.
-            val visibleCount = (shown.size - pager.currentPage * PER_PAGE).coerceIn(1, PER_PAGE)
-            val rows = (visibleCount + 2) / 3
+            val visibleCount = (shown.size - pager.currentPage * perPage).coerceIn(1, perPage)
+            val rows = (visibleCount + cols - 1) / cols
             val pageHeight by animateDpAsState(tile * rows + GAP * (rows - 1), label = "speed-dial-height")
-            HorizontalPager(
-                state = pager,
-                modifier = Modifier.fillMaxWidth().height(pageHeight),
-                contentPadding = PaddingValues(horizontal = SIDE),
-                pageSpacing = SIDE,
-                verticalAlignment = Alignment.Top,
-            ) { page ->
-                Column(verticalArrangement = Arrangement.spacedBy(GAP)) {
-                    val pageItems = (shown.size - page * PER_PAGE).coerceIn(0, PER_PAGE)
-                    for (row in 0 until (pageItems + 2) / 3) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(GAP)) {
-                            for (column in 0 until 3) {
-                                val item = shown.getOrNull(page * PER_PAGE + row * 3 + column)
-                                if (item != null) SpeedDialTile(item, { onItemClick(item) }, Modifier.size(tile))
-                                else Spacer(Modifier.size(tile))
+            Column(Modifier.fillMaxWidth()) {
+                HorizontalPager(
+                    state = pager,
+                    modifier = Modifier.fillMaxWidth().height(pageHeight),
+                    contentPadding = PaddingValues(horizontal = SIDE),
+                    pageSpacing = SIDE,
+                    verticalAlignment = Alignment.Top,
+                ) { page ->
+                    Column(verticalArrangement = Arrangement.spacedBy(GAP)) {
+                        val pageItems = (shown.size - page * perPage).coerceIn(0, perPage)
+                        for (row in 0 until (pageItems + cols - 1) / cols) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(GAP)) {
+                                for (column in 0 until cols) {
+                                    val item = shown.getOrNull(page * perPage + row * cols + column)
+                                    if (item != null) SpeedDialTile(item, { onItemClick(item) }, Modifier.size(tile))
+                                    else Spacer(Modifier.size(tile))
+                                }
                             }
                         }
                     }
                 }
-            }
-        }
-        if (pageCount > 1) {
-            Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.Center) {
-                repeat(pageCount) { i ->
-                    val on = pager.currentPage == i
-                    Box(
-                        Modifier.padding(horizontal = 3.dp).size(8.dp).clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.onSurface.copy(alpha = if (on) 0.9f else 0.3f)),
-                    )
+                if (pageCount > 1) {
+                    Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.Center) {
+                        repeat(pageCount) { i ->
+                            val on = pager.currentPage == i
+                            Box(
+                                Modifier.padding(horizontal = 3.dp).size(8.dp).clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.onSurface.copy(alpha = if (on) 0.9f else 0.3f)),
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -228,7 +237,7 @@ fun SpeedDialScreen(contentPadding: PaddingValues, onItemClick: (ShelfItem) -> U
     val items = SpeedDial.personalized(local, SpeedDialItems.items)
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val width = (maxWidth - 16.dp) / 4
-        LazyVerticalGrid(GridCells.Fixed(4), contentPadding = contentPadding, modifier = Modifier.fillMaxSize().padding(horizontal = 8.dp)) {
+        LazyVerticalGrid(GridCells.Adaptive(132.dp), contentPadding = contentPadding, modifier = Modifier.fillMaxSize().padding(horizontal = 8.dp)) {
             item(span = { GridItemSpan(maxLineSpan) }) { PageHeader(com.opentune.ui.theme.tr(SpeedDial.TITLE), onBack = onBack) }
             itemsIndexed(items, key = { i, item -> "$i:${item.videoId ?: item.browseId}" }) { _, item ->
                 ItemCard(

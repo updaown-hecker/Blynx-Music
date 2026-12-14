@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.activity.ComponentActivity
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -160,6 +161,41 @@ class SwipifyTest {
         // Skip leaves the playlist unchanged.
         compose.onNodeWithContentDescription("Skip").performClick()
         compose.waitForIdle()
+        assertEquals(listOf("aaaaaaaaaaa", "bbbbbbbbbbb"), LibraryStore.playlist(playlistId)!!.songs.map { it.videoId })
+    }
+
+    @Test
+    fun animatedUndoBringsCardBackOnScreen() {
+        AppSettings.updateUi { it.copy(reduceBlur = true, reduceAnimation = false) }
+        compose.setContent {
+            OpenTuneTheme(ThemeSettings()) {
+                Surface(color = MaterialTheme.colorScheme.background) {
+                    SwipifyScreen(
+                        playlistId = playlistId,
+                        actions = SongActions(null, false, { _, _, _, _ -> }, {}, {}),
+                        onDismiss = {},
+                        initialMode = SwipifyMode.CLEANUP,
+                        discoverFetcher = { _, _, _ -> discoveredSongs },
+                    )
+                }
+            }
+        }
+
+        compose.onNodeWithText("Clean up / Discover").assertIsDisplayed()
+        compose.onNodeWithText("Husn").assertIsDisplayed()
+
+        // Swipe away via Remove button, advance animation, then Undo.
+        compose.onNodeWithContentDescription("Remove").performClick()
+        compose.mainClock.advanceTimeBy(600)
+        compose.waitForIdle()
+        compose.onNodeWithText("Kesariya").assertIsDisplayed()
+
+        compose.onNodeWithContentDescription("Undo").performClick()
+        compose.mainClock.advanceTimeBy(1_500)
+        compose.waitForIdle()
+
+        // Restored card must be visible back at the top of the deck, not stuck off-screen.
+        compose.onNodeWithText("Husn").assertIsDisplayed()
         assertEquals(listOf("aaaaaaaaaaa", "bbbbbbbbbbb"), LibraryStore.playlist(playlistId)!!.songs.map { it.videoId })
     }
 }

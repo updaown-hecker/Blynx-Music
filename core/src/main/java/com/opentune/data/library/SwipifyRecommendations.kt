@@ -64,18 +64,23 @@ object SwipifyRecommendations {
 
     /**
      * Interleaves results from multiple seeds, dropping songs already in the
-     * playlist, already shown in this session, hidden by the user, or
-     * duplicated by videoId or title+artist.
+     * playlist (by videoId or normalized song title), already shown in this
+     * session, hidden by the user, or duplicated by title.
      */
     fun mergeSuggestions(
         batches: List<Pair<String, List<Song>>>,
         excludedVideoIds: Set<String>,
+        excludedTitles: Set<String> = emptySet(),
         hidden: HiddenList = LibraryStore.hidden.value,
         limit: Int = MAX_SUGGESTIONS_PER_BATCH,
     ): List<SwipifySuggestion> {
         if (batches.isEmpty() || limit <= 0) return emptyList()
         val seenIds = HashSet<String>(excludedVideoIds)
-        val seenKeys = HashSet<String>()
+        val seenTitles = HashSet<String>(excludedTitles.size)
+        excludedTitles.forEach { t ->
+            val key = titleKey(t)
+            if (key.isNotEmpty()) seenTitles += key
+        }
         val merged = ArrayList<SwipifySuggestion>(limit)
         val maxLen = batches.maxOfOrNull { it.second.size } ?: 0
         for (index in 0 until maxLen) {
@@ -84,8 +89,8 @@ object SwipifyRecommendations {
                 val song = songs.getOrNull(index) ?: continue
                 if (song.videoId in seenIds) continue
                 if (hidden.hides(song.videoId, song.artist)) continue
-                val key = trackKey(song)
-                if (key.isNotEmpty() && !seenKeys.add(key)) continue
+                val key = titleKey(song.title)
+                if (key.isNotEmpty() && !seenTitles.add(key)) continue
                 seenIds += song.videoId
                 merged += SwipifySuggestion(song, reason)
             }
@@ -100,6 +105,7 @@ object SwipifyRecommendations {
     suspend fun fetchBatch(
         playlistSongs: List<Song>,
         excludedVideoIds: Set<String>,
+        excludedTitles: Set<String> = emptySet(),
         round: Int = 0,
         engine: Recommender = AppSettings.playback.value.recommender,
         fetcher: suspend (Song, Recommender) -> List<Song> = { seed, eng ->
@@ -121,6 +127,9 @@ object SwipifyRecommendations {
         val excluded = HashSet<String>(excludedVideoIds).apply {
             playlistSongs.forEach { add(it.videoId) }
         }
+        val blockedTitles = HashSet<String>(excludedTitles).apply {
+            playlistSongs.forEach { add(it.title) }
+        }
         val batches = seeds.map { seed ->
             async {
                 val reason = if (fromPlaylist) "Similar to ${seed.title}" else "Because you like ${seed.artist}"
@@ -135,7 +144,7 @@ object SwipifyRecommendations {
             }
         }.awaitAll()
 
-        mergeSuggestions(batches, excludedVideoIds = excluded)
+        mergeSuggestions(batches, excludedVideoIds = excluded, excludedTitles = blockedTitles)
     }
 
     private fun <T> rotate(list: List<T>, offset: Int): List<T> {
@@ -148,9 +157,16 @@ object SwipifyRecommendations {
     private fun artistKey(artist: String): String =
         artist.substringBefore(",").substringBefore("&").lowercase().filter { it.isLetterOrDigit() }
 
-    private fun trackKey(song: Song): String {
-        val t = song.title.lowercase().filter { it.isLetterOrDigit() }
-        val a = artistKey(song.artist)
-        return if (t.isEmpty()) "" else "$t|$a"
+    /**
+     * Normalizes a song title so alternate uploads (e.g. "Blinding Lights (Official Video)",
+     * "Blinding Lights [Lyrics]", "Blinding Lights - Remastered") match "Blinding Lights".
+     */
+    internal fun titleKey(title: String): String {
+        val stripped = title
+            .replace(Regex("\\s*[\\(\\[][^\\)\\]]*[\\)\\]]"), "")
+            .replace(Regex("\\s+-\\s+(official|lyric|audio|video|remaster|live|acoustic|radio edit|explicit|clean).*$", RegexOption.IGNORE_CASE), "")
+            .lowercase()
+            .filter { it.isLetterOrDigit() }
+        return stripped.ifEmpty { title.lowercase().filter { it.isLetterOrDigit() } }
     }
 }

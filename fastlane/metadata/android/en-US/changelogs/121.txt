@@ -1,0 +1,3 @@
+• Fixed Undo in playlist Clean up / Discover so the last swiped song reliably flies back into the deck from the side it left.
+• Discover now skips songs whose title already matches a track in your playlist (including alternate video/lyric/remastered uploads).
+• Renamed Swipify to Clean up / Discover.

@@ -437,8 +437,10 @@ private fun DeckCard(
     var cardHeightPx by remember { mutableFloatStateOf(400f) }
 
     // Undo fly-in from the side the card originally left from.
-    LaunchedEffect(enterFrom) {
-        if (enterFrom == null) return@LaunchedEffect
+    // Captured once on mount so clearing `restoring` in the parent never cancels the animation.
+    val initialEnter = remember { enterFrom }
+    LaunchedEffect(initialEnter) {
+        if (initialEnter == null) return@LaunchedEffect
         onEnterConsumed()
         if (reduceMotion) {
             x.snapTo(0f)
@@ -447,18 +449,20 @@ private fun DeckCard(
             onLeanChange(0f)
             return@LaunchedEffect
         }
-        val sign = if (enterFrom == SwipeDirection.RIGHT) 1f else -1f
+        val sign = if (initialEnter == SwipeDirection.RIGHT) 1f else -1f
         x.snapTo(sign * deckWidthPx * OFFSCREEN)
         y.snapTo(0f)
         opacity.snapTo(0f)
         if (isTop) onLeanChange(1f)
-        launch { opacity.animateTo(1f, tween(EXIT_DURATION_MS, easing = FastOutSlowInEasing)) }
-        launch {
+        val fadeJob = launch { opacity.animateTo(1f, tween(EXIT_DURATION_MS, easing = FastOutSlowInEasing)) }
+        val slideJob = launch {
             x.animateTo(0f, SPRING_BACK) {
                 if (isTop) onLeanChange((abs(value) / thresholdPx).coerceIn(0f, 1f))
             }
             if (isTop) onLeanChange(0f)
         }
+        fadeJob.join()
+        slideJob.join()
     }
 
     // Keep the top card's lean synced whenever it becomes active.

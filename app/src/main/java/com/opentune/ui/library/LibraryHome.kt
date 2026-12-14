@@ -1889,7 +1889,7 @@ private fun LocalListMoreSheet(
                 com.opentune.data.Pills.done(com.opentune.i18n.Tr.f("Downloading {0} songs", songs.size), context)
             }
             if (!spotify) {
-                com.opentune.ui.components.MenuRow(Icons.Rounded.Swipe, "Swipify") { close(); onSwipify() }
+                com.opentune.ui.components.MenuRow(Icons.Rounded.Swipe, "Clean up / Discover") { close(); onSwipify() }
                 com.opentune.ui.components.MenuRow(Icons.Rounded.Add, "Add songs") { close(); onAddSongs() }
                 com.opentune.ui.components.MenuRow(Icons.Rounded.Edit, "Rename") { close(); onRename() }
             }

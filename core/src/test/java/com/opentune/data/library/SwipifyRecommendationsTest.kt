@@ -73,10 +73,13 @@ class SwipifyRecommendationsTest {
                 when (seed.videoId) {
                     "p1" -> listOf(
                         song("p1", "Husn", "Anuv Jain"),
+                        song("p1_vid", "Husn (Official Video)", "Anuv Jain"),
                         song("already_seen", "Seen", "Someone"),
                         song("r1", "Baarishein", "Anuv Jain"),
                     )
                     else -> listOf(
+                        song("p2_alt", "Blinding Lights [Lyrics]", "The Weeknd"),
+                        song("p2_remaster", "Blinding Lights - Remastered", "The Weeknd"),
                         song("r2", "Starboy", "The Weeknd"),
                     )
                 }

@@ -169,12 +169,17 @@ internal fun SwipifyScreen(
                     discoverCards.forEach { add(it.song.videoId) }
                     liveSongs.forEach { add(it.videoId) }
                 }
+                val seenTitles = HashSet<String>().apply {
+                    discoverCards.forEach { add(it.song.title) }
+                    liveSongs.forEach { add(it.title) }
+                }
                 val batch = if (discoverFetcher != null) {
                     discoverFetcher(liveSongs, seenIds, discoverRound)
                 } else {
                     SwipifyRecommendations.fetchBatch(
                         playlistSongs = liveSongs,
                         excludedVideoIds = seenIds,
+                        excludedTitles = seenTitles,
                         round = discoverRound,
                     )
                 }
@@ -267,7 +272,7 @@ internal fun SwipifyScreen(
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         Text(
-                            text = "Swipify",
+                            text = "Clean up / Discover",
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
@@ -282,7 +287,7 @@ internal fun SwipifyScreen(
                         )
                     }
                     IconButton(onClick = onDismiss) {
-                        Icon(Icons.Rounded.Close, contentDescription = "Close Swipify")
+                        Icon(Icons.Rounded.Close, contentDescription = "Close Clean up / Discover")
                     }
                 }
 
@@ -388,7 +393,7 @@ internal fun SwipifyScreen(
                                 isPlaying = actions.isPlaying,
                                 accentBadge = false,
                                 onPlay = {
-                                    actions.playAll(listOf(card.song), 0, false, playlist?.name ?: "Swipify")
+                                    actions.playAll(listOf(card.song), 0, false, playlist?.name ?: "Clean up / Discover")
                                 },
                             )
                         }
@@ -454,7 +459,7 @@ internal fun SwipifyScreen(
                                 isPlaying = actions.isPlaying,
                                 accentBadge = true,
                                 onPlay = {
-                                    actions.playAll(listOf(card.song), 0, false, "Swipify")
+                                    actions.playAll(listOf(card.song), 0, false, "Discover")
                                 },
                             )
                         }

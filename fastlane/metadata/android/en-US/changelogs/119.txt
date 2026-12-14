@@ -1,0 +1,2 @@
+• Automatic two-way cloud sync: likes, playlists, saved lists, listening history and settings merge cleanly across your Android devices and music.blynx.vip/backup/ without overwriting offline edits.
+• Faster app startup: library and listening history now load off the main thread when opening the app, with lock-free initial reads.

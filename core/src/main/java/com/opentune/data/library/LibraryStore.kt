@@ -10,6 +10,7 @@ import com.opentune.data.model.PlaylistPrivacy
 import com.opentune.data.model.Song
 import java.io.File
 import java.util.UUID
+import java.util.concurrent.FutureTask
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
@@ -23,7 +24,6 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
@@ -220,56 +220,84 @@ object LibraryStore {
     }
 
     private var saved: com.opentune.data.SavedFile? = null
-    @Volatile private var loadJob: Job? = null
+    private var pendingLoad: FutureTask<LibraryDocument>? = null
+    private var pendingFile: com.opentune.data.SavedFile? = null
     private var saverJob: Job? = null
 
     /** Waits until the initial disk read has finished. */
     suspend fun awaitReady() { ready.first { it } }
 
-    private fun awaitLoadedBlocking() {
-        val job = loadJob ?: return
-        if (job.isActive) runBlocking { job.join() }
-    }
-
     @OptIn(FlowPreview::class)
-    fun init(context: Context, async: Boolean = false) {
-        loadJob?.cancel()
+    private fun startSaver(f: com.opentune.data.SavedFile) {
         saverJob?.cancel()
-        val f = com.opentune.data.SavedFile(File(context.filesDir, "library.json"), "LibraryStore").also { saved = it }
-        localLockDirectory = File(context.noBackupFilesDir, "playlist-biometrics")
-        _ready.value = false
-        fun finishLoad() {
-            // A library that won't read is kept aside, never saved over with an empty one.
-            val loaded = f.read(LibraryDocument()) { json.decodeFromString(LibraryDocument.serializer(), it) }
-            synchronized(this@LibraryStore) {
-                publish(loaded)
-                _ready.value = true
-            }
-            saverJob = scope.launch {
-                doc.drop(1).onEach { f.dirty = true }.debounce(800).collect {
-                    runCatching {
-                        synchronized(this@LibraryStore) {
-                            f.write(json.encodeToString(LibraryDocument.serializer(), doc.value))
-                        }
+        saverJob = scope.launch {
+            doc.drop(1).onEach { f.dirty = true }.debounce(800).collect {
+                runCatching {
+                    synchronized(this@LibraryStore) {
+                        f.write(json.encodeToString(LibraryDocument.serializer(), doc.value))
                     }
-                        .onFailure { Log.w("LibraryStore", "Couldn't save the library", it) }
                 }
+                    .onFailure { Log.w("LibraryStore", "Couldn't save the library", it) }
             }
         }
+    }
+
+    /**
+     * Finishes an in-flight async load before a mutation runs. Safe to call
+     * while holding `synchronized(this)` because [FutureTask] only reads and
+     * parses the file and never acquires `this@LibraryStore`.
+     */
+    @Synchronized
+    private fun ensureLoaded() {
+        val task = pendingLoad ?: return
+        val f = pendingFile ?: return
+        pendingLoad = null
+        pendingFile = null
+        task.run()
+        publish(task.get())
+        _ready.value = true
+        startSaver(f)
+    }
+
+    @Synchronized
+    private fun finishAsyncLoad(task: FutureTask<LibraryDocument>, f: com.opentune.data.SavedFile) {
+        if (pendingLoad !== task) return
+        pendingLoad = null
+        pendingFile = null
+        publish(task.get())
+        _ready.value = true
+        startSaver(f)
+    }
+
+    fun init(context: Context, async: Boolean = false) {
+        val f = com.opentune.data.SavedFile(File(context.filesDir, "library.json"), "LibraryStore")
+        val task = FutureTask {
+            // A library that won't read is kept aside, never saved over with an empty one.
+            f.read(LibraryDocument()) { json.decodeFromString(LibraryDocument.serializer(), it) }
+        }
+        synchronized(this) {
+            saverJob?.cancel()
+            saved = f
+            localLockDirectory = File(context.noBackupFilesDir, "playlist-biometrics")
+            _ready.value = false
+            pendingLoad = task
+            pendingFile = f
+        }
         if (async) {
-            loadJob = scope.launch { finishLoad() }
+            scope.launch {
+                task.run()
+                finishAsyncLoad(task, f)
+            }
         } else {
-            loadJob = null
-            finishLoad()
+            ensureLoaded()
         }
     }
 
     /** Saves at once a change still waiting for its save: the app is leaving the screen or closing. */
+    @Synchronized
     fun flush() {
-        awaitLoadedBlocking()
-        synchronized(this) {
-            saved?.flushIfDirty { json.encodeToString(LibraryDocument.serializer(), doc.value) }
-        }
+        ensureLoaded()
+        saved?.flushIfDirty { json.encodeToString(LibraryDocument.serializer(), doc.value) }
     }
 
     private fun publish(d: LibraryDocument) {
@@ -371,8 +399,9 @@ object LibraryStore {
     // Locked: the playlist sync writes back from its own thread.
     @Synchronized
     private fun update(t: (LibraryDocument) -> LibraryDocument) {
-        awaitLoadedBlocking()
-        synchronized(this) { publish(t(doc.value)) }
+        ensureLoaded()
+        saved?.dirty = true
+        publish(t(doc.value))
     }
 
     fun isLiked(videoId: String): Boolean = _liked.value.any { it.videoId == videoId }
@@ -679,8 +708,9 @@ object LibraryStore {
     /** An immutable snapshot identity for callers that need to detect changes before exporting. */
     fun backupIdentity(): Any = doc.value
 
+    @Synchronized
     fun exportJson(): JsonElement {
-        awaitLoadedBlocking()
+        ensureLoaded()
         val d = doc.value
         return json.encodeToJsonElement(LibraryDocument.serializer(), d.copy(
             playlists = d.playlists.filterNot { it.id in d.playlistPasswords },
@@ -688,17 +718,17 @@ object LibraryStore {
         ))
     }
 
+    @Synchronized
     fun importJson(element: JsonElement) {
-        awaitLoadedBlocking()
-        synchronized(this) {
-            val incoming = json.decodeFromJsonElement(LibraryDocument.serializer(), element)
-            val before = doc.value
-            val protected = before.playlists.filter { it.id in before.playlistPasswords }
-            relockPlaylists()
-            publish(incoming.copy(
-                playlists = incoming.playlists.filterNot { it.id in before.playlistPasswords } + protected,
-                playlistPasswords = before.playlistPasswords,
-            ))
-        }
+        ensureLoaded()
+        saved?.dirty = true
+        val incoming = json.decodeFromJsonElement(LibraryDocument.serializer(), element)
+        val before = doc.value
+        val protected = before.playlists.filter { it.id in before.playlistPasswords }
+        relockPlaylists()
+        publish(incoming.copy(
+            playlists = incoming.playlists.filterNot { it.id in before.playlistPasswords } + protected,
+            playlistPasswords = before.playlistPasswords,
+        ))
     }
 }

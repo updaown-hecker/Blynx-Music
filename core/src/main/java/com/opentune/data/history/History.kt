@@ -5,6 +5,7 @@ import com.opentune.data.DebugLog as Log
 import com.opentune.data.model.Song
 import com.opentune.data.model.durationMillis
 import java.io.File
+import java.util.concurrent.FutureTask
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
@@ -18,7 +19,6 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
@@ -86,61 +86,86 @@ object History {
     val ready: StateFlow<Boolean> = _ready.asStateFlow()
 
     private var saved: com.opentune.data.SavedFile? = null
-    @Volatile private var loadJob: Job? = null
+    private var pendingLoad: FutureTask<List<PlayRecord>>? = null
+    private var pendingStore: com.opentune.data.SavedFile? = null
     private var saverJob: Job? = null
 
     /** Waits until the initial disk read has finished. */
     suspend fun awaitReady() { ready.first { it } }
 
-    private fun awaitLoadedBlocking() {
-        val job = loadJob ?: return
-        if (job.isActive) runBlocking { job.join() }
-    }
-
     @OptIn(FlowPreview::class)
-    fun init(context: Context, async: Boolean = false) {
-        loadJob?.cancel()
+    private fun startSaver(store: com.opentune.data.SavedFile) {
         saverJob?.cancel()
-        val f = File(context.filesDir, "history.json")
-        file = f
-        val store = com.opentune.data.SavedFile(f, "History").also { saved = it }
-        _ready.value = false
-        fun finishLoad() {
-            // History that won't read is kept aside, never saved over with an empty list.
-            val loaded = store.read(emptyList()) { json.decodeFromString(serializer, it) }
-            synchronized(this@History) {
-                _records.value = loaded
-                _ready.value = true
-            }
-            saverJob = scope.launch {
-                _records.drop(1).onEach { store.dirty = true }.debounce(1_500).collect { list ->
-                    runCatching { store.write(json.encodeToString(serializer, list)) }
-                        .onFailure { Log.w("History", "Couldn't save history", it) }
-                }
+        saverJob = scope.launch {
+            _records.drop(1).onEach { store.dirty = true }.debounce(1_500).collect { list ->
+                runCatching { store.write(json.encodeToString(serializer, list)) }
+                    .onFailure { Log.w("History", "Couldn't save history", it) }
             }
         }
+    }
+
+    @Synchronized
+    private fun ensureLoaded() {
+        val task = pendingLoad ?: return
+        val store = pendingStore ?: return
+        pendingLoad = null
+        pendingStore = null
+        task.run()
+        _records.value = task.get()
+        _ready.value = true
+        startSaver(store)
+    }
+
+    @Synchronized
+    private fun finishAsyncLoad(task: FutureTask<List<PlayRecord>>, store: com.opentune.data.SavedFile) {
+        if (pendingLoad !== task) return
+        pendingLoad = null
+        pendingStore = null
+        _records.value = task.get()
+        _ready.value = true
+        startSaver(store)
+    }
+
+    fun init(context: Context, async: Boolean = false) {
+        val f = File(context.filesDir, "history.json")
+        val store = com.opentune.data.SavedFile(f, "History")
+        val task = FutureTask {
+            // History that won't read is kept aside, never saved over with an empty list.
+            store.read(emptyList()) { json.decodeFromString(serializer, it) }
+        }
+        synchronized(this) {
+            saverJob?.cancel()
+            file = f
+            saved = store
+            _ready.value = false
+            pendingLoad = task
+            pendingStore = store
+        }
         if (async) {
-            loadJob = scope.launch { finishLoad() }
+            scope.launch {
+                task.run()
+                finishAsyncLoad(task, store)
+            }
         } else {
-            loadJob = null
-            finishLoad()
+            ensureLoaded()
         }
     }
 
     /** Saves at once a change still waiting for its save: the app is leaving the screen or closing. */
+    @Synchronized
     fun flush() {
-        awaitLoadedBlocking()
+        ensureLoaded()
         saved?.flushIfDirty { json.encodeToString(serializer, _records.value) }
     }
 
     /** Records a listen and returns its key for [updateListened]. */
+    @Synchronized
     fun record(song: Song, listenedMs: Long): Long {
-        awaitLoadedBlocking()
+        ensureLoaded()
+        saved?.dirty = true
         val now = System.currentTimeMillis()
         val r = PlayRecord(song.videoId, song.title, song.artist, song.thumbnailUrl, song.durationText, song.albumName, now, listenedMs, song.isExplicit, song.artistId)
-        synchronized(this) {
-            _records.value = (listOf(r) + _records.value).take(MAX_RECORDS)
-        }
+        _records.value = (listOf(r) + _records.value).take(MAX_RECORDS)
         return now
     }
 
@@ -151,13 +176,13 @@ object History {
      * or brought in before) isn't added again. YouTube Music doesn't say when in
      * the day, so each is placed in order through its day.
      */
+    @Synchronized
     fun mergeAccount(sections: List<Pair<String, List<Song>>>, now: Long = System.currentTimeMillis()) {
-        awaitLoadedBlocking()
-        synchronized(this) {
-            val added = accountListens(_records.value, sections, now)
-            if (added.isEmpty()) return
-            _records.value = (_records.value + added).sortedByDescending { it.playedAt }.take(MAX_RECORDS)
-        }
+        ensureLoaded()
+        val added = accountListens(_records.value, sections, now)
+        if (added.isEmpty()) return
+        saved?.dirty = true
+        _records.value = (_records.value + added).sortedByDescending { it.playedAt }.take(MAX_RECORDS)
     }
 
     internal fun accountListens(existing: List<PlayRecord>, sections: List<Pair<String, List<Song>>>, now: Long): List<PlayRecord> {
@@ -198,16 +223,18 @@ object History {
         return out
     }
 
+    @Synchronized
     fun updateListened(playedAt: Long, listenedMs: Long) {
-        awaitLoadedBlocking()
-        synchronized(this) {
-            _records.value = _records.value.map { if (it.playedAt == playedAt) it.copy(listenedMs = listenedMs) else it }
-        }
+        ensureLoaded()
+        saved?.dirty = true
+        _records.value = _records.value.map { if (it.playedAt == playedAt) it.copy(listenedMs = listenedMs) else it }
     }
 
+    @Synchronized
     fun clear() {
-        awaitLoadedBlocking()
-        synchronized(this) { _records.value = emptyList() }
+        ensureLoaded()
+        saved?.dirty = true
+        _records.value = emptyList()
     }
 
     /** Each track once, most recent listen first. */
@@ -257,15 +284,16 @@ object History {
         )
     }
 
+    @Synchronized
     fun exportJson(): JsonElement {
-        awaitLoadedBlocking()
+        ensureLoaded()
         return json.encodeToJsonElement(serializer, _records.value)
     }
 
+    @Synchronized
     fun importJson(element: JsonElement) {
-        awaitLoadedBlocking()
-        synchronized(this) {
-            _records.value = json.decodeFromJsonElement(serializer, element).sortedByDescending { it.playedAt }.take(MAX_RECORDS)
-        }
+        ensureLoaded()
+        saved?.dirty = true
+        _records.value = json.decodeFromJsonElement(serializer, element).sortedByDescending { it.playedAt }.take(MAX_RECORDS)
     }
 }

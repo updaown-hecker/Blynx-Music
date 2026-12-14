@@ -586,8 +586,8 @@ private fun settingsSections(
     if (sponsorBlockDialog) SponsorBlockDialog(onDismiss = { sponsorBlockDialog = false })
     update?.let { UpdateDialog(it, onDismiss = { update = null }) }
     if (showWhatsNew) com.opentune.ui.components.WhatsNewSheet(
-        com.opentune.ui.components.WhatsNew.since(null, BuildConfig.VERSION_NAME, BuildConfig.CHANGELOG),
-        BuildConfig.VERSION_NAME, onDismiss = { showWhatsNew = false },
+        com.opentune.ui.components.WhatsNew.allHistory(context, BuildConfig.VERSION_NAME, BuildConfig.CHANGELOG),
+        BuildConfig.VERSION_NAME, onDismiss = { showWhatsNew = false }, loadRemote = true,
     )
     if (com.opentune.ui.components.Support.ENABLED && supportDialog) {
         com.opentune.ui.components.SupportDialog(onDismiss = { supportDialog = false })
@@ -1832,24 +1832,42 @@ private fun settingsSections(
                 Entry("Show the welcome again", "welcome onboarding first run start intro pick artists setup") {
                     NavRow("Show the welcome again", { com.opentune.data.Welcome.showAgain() }, summary = "Pick artists, choose a look and sign in, as on the first start", icon = Icons.Rounded.WavingHand)
                 },
-                Entry("Check for updates", "new version release download github") {
+                Entry("Check for updates", "new version release download music.blynx.vip") {
+                    var checkingUpdates by remember { mutableStateOf(false) }
                     NavRow("Check for updates", {
                         // A release already found opens at once; Update still looks for a newer one first.
                         pendingUpdate?.let { update = it; return@NavRow }
+                        if (checkingUpdates) return@NavRow
+                        checkingUpdates = true
                         scope.launch {
-                            when (val r = UpdateCheck.checkNow(context)) {
-                                is UpdateCheck.Result.Newer -> update = r.release
-                                UpdateCheck.Result.UpToDate -> message = com.opentune.i18n.Tr.f("You have the latest version ({0}).", BuildConfig.VERSION_NAME)
-                                UpdateCheck.Result.NoReleases -> runCatching {
-                                    context.startActivity(Intent(Intent.ACTION_VIEW, UpdateCheck.RELEASES_PAGE.toUri()))
-                                }.onFailure { message = "Open GitHub Releases while signed in to check for Blynx Music updates." }.let { Unit }
-                                is UpdateCheck.Result.Failed -> message = com.opentune.i18n.Tr.f("Couldn't check: {0}", r.reason)
+                            try {
+                                when (val r = UpdateCheck.checkNow(context)) {
+                                    is UpdateCheck.Result.Newer -> update = r.release
+                                    UpdateCheck.Result.UpToDate -> message = com.opentune.i18n.Tr.f("You have the latest version ({0}).", BuildConfig.VERSION_NAME)
+                                    UpdateCheck.Result.NoReleases -> message = "No updates are posted on music.blynx.vip yet."
+                                    is UpdateCheck.Result.Failed -> message = com.opentune.i18n.Tr.f("Couldn't check music.blynx.vip: {0}", r.reason)
+                                }
+                            } finally {
+                                checkingUpdates = false
                             }
                         }
-                    }, summary = pendingUpdate?.let { com.opentune.i18n.Tr.f("Blynx Music {0} is ready to install. You have {1}.", it.version, BuildConfig.VERSION_NAME) } ?: com.opentune.i18n.Tr.f("Current version: {0}", BuildConfig.VERSION_NAME), icon = Icons.Rounded.SystemUpdate, dot = pendingUpdate != null)
+                    }, summary = when {
+                        checkingUpdates -> "Checking music.blynx.vip for updates…"
+                        pendingUpdate != null -> com.opentune.i18n.Tr.f("Blynx Music {0} is ready to install. You have {1}.", pendingUpdate!!.version, BuildConfig.VERSION_NAME)
+                        else -> com.opentune.i18n.Tr.f("Current version: {0} · Checks music.blynx.vip", BuildConfig.VERSION_NAME)
+                    }, icon = Icons.Rounded.SystemUpdate, dot = pendingUpdate != null)
                 },
-                Entry("Check for updates automatically", "update new version release auto") {
-                    ToggleRow("Check for updates automatically", ui.checkForUpdates, { v -> AppSettings.updateUi { it.copy(checkForUpdates = v) }; com.opentune.data.UpdateCheck.schedule(context) }, summary = "Checks public GitHub releases in the background. For this private project, open Check for updates and sign in to GitHub.", icon = Icons.Rounded.SystemUpdate)
+                Entry("Check for updates automatically", "update new version release auto music.blynx.vip") {
+                    ToggleRow("Check for updates automatically", ui.checkForUpdates, { v ->
+                        AppSettings.updateUi { it.copy(checkForUpdates = v) }
+                        com.opentune.data.UpdateCheck.schedule(context)
+                        if (v) {
+                            scope.launch {
+                                val found = com.opentune.data.UpdateCheck.checkIfDue(context)
+                                if (found != null) update = found
+                            }
+                        }
+                    }, summary = "Checks music.blynx.vip automatically and notifies you when a new version is ready.", icon = Icons.Rounded.SystemUpdate)
                 },
                 Entry("Count this phone in usage numbers", "anonymous usage statistics analytics counter privacy telemetry") {
                     ToggleRow(

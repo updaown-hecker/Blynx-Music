@@ -49,13 +49,13 @@ object UpdateCheck {
     private const val DOWNLOADS = "https://github.com/updaown-hecker/Blynx-Music/releases/download"
     const val RELEASES_PAGE = "https://github.com/updaown-hecker/Blynx-Music/releases"
     /** How often the automatic check goes online, at most. */
-    private const val AUTO_EVERY_MS = 6L * 60 * 60 * 1000
+    private const val AUTO_EVERY_MS = 30L * 60 * 1000
     /**
      * How often it goes online while a found release is waiting: on a day
      * with several releases, the one offered should be the newest, not the
      * first one this phone happened to see.
      */
-    private const val RECHECK_FOUND_MS = 20L * 60 * 1000
+    private const val RECHECK_FOUND_MS = 5L * 60 * 1000
     /** The processors releases carry their own APK for; anything else gets the universal one. */
     private val BUILT_FOR = listOf("arm64-v8a", "armeabi-v7a", "x86_64")
     private val TAG_IN_URL = Regex("""/releases/tag/v?([0-9][0-9A-Za-z.\-]*)$""")
@@ -82,13 +82,27 @@ object UpdateCheck {
 
     suspend fun check(): Result = withContext(Dispatchers.IO) {
         val abis = Build.SUPPORTED_ABIS.toList()
+        var siteError: String? = null
         val site = runCatching {
-            val client = Http.client.newBuilder().callTimeout(6, TimeUnit.SECONDS).build()
-            client.newCall(Request.Builder().url(SITE_MANIFEST).build()).execute().use { response ->
-                if (!response.isSuccessful || response.request.url.host != "music.blynx.vip") return@use null
+            val client = Http.client.newBuilder().callTimeout(10, TimeUnit.SECONDS).build()
+            val req = Request.Builder()
+                .url(SITE_MANIFEST)
+                .header("Cache-Control", "no-cache")
+                .build()
+            client.newCall(req).execute().use { response ->
+                if (!response.isSuccessful) {
+                    siteError = "music.blynx.vip answered ${response.code}"
+                    return@use null
+                }
+                if (response.request.url.host != "music.blynx.vip") {
+                    siteError = "Unexpected redirect from music.blynx.vip"
+                    return@use null
+                }
                 val body = response.peekBody(32_769).string().takeIf { it.length <= 32_768 } ?: return@use null
                 parseSiteRelease(Json.parseToJsonElement(body).jsonObject, abis)
             }
+        }.onFailure {
+            siteError = it.message ?: "Couldn't reach music.blynx.vip"
         }.getOrNull()
         if (site != null) return@withContext compare(site)
         val viaApi = runCatching {
@@ -96,18 +110,20 @@ object UpdateCheck {
                 Request.Builder().url(LATEST).header("Accept", "application/vnd.github+json").build(),
             ).execute().use { r ->
                 if (r.code == 404) return@use Result.NoReleases
-                if (!r.isSuccessful) return@use Result.Failed("GitHub answered ${r.code}")
+                if (!r.isSuccessful) return@use Result.Failed("Update server answered ${r.code}")
                 val release = parse(Json.parseToJsonElement(r.body?.string().orEmpty()).jsonObject, abis)
                     ?: return@use Result.NoReleases
                 compare(release)
             }
         }.getOrElse { Result.Failed(it.message ?: "No connection") }
+        if (viaApi is Result.Newer || viaApi is Result.UpToDate) return@withContext viaApi
+        if (siteError != null) return@withContext Result.Failed(siteError!!)
         if (viaApi !is Result.Failed) return@withContext viaApi
         // The API said no (usually its hourly limit); the release page's redirect has none.
         Log.w(TAG, "Release API failed (${viaApi.reason}); reading the releases page")
         runCatching {
             Http.client.newCall(Request.Builder().url(LATEST_PAGE).build()).execute().use { r ->
-                if (!r.isSuccessful) return@use Result.Failed("GitHub answered ${r.code}")
+                if (!r.isSuccessful) return@use Result.Failed("Update server answered ${r.code}")
                 val release = fromPage(r.request.url.toString(), abis) ?: return@use Result.NoReleases
                 compare(release)
             }
@@ -237,18 +253,18 @@ object UpdateCheck {
     /** Joins a remembered release's fields; not a character release notes contain. */
     private const val SEP = "\u001F"
 
-    /** Background checks, twice a day while automatic checks are on. */
+    /** Background checks against music.blynx.vip while automatic checks are on. */
     fun schedule(context: Context) {
         val work = runCatching { WorkManager.getInstance(context) }.getOrNull() ?: return
         if (!com.opentune.data.settings.AppSettings.ui.value.checkForUpdates) {
             work.cancelUniqueWork(WORK)
             return
         }
-        val request = PeriodicWorkRequestBuilder<Worker>(12, TimeUnit.HOURS)
+        val request = PeriodicWorkRequestBuilder<Worker>(4, TimeUnit.HOURS)
             .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
-            .setInitialDelay(2, TimeUnit.HOURS)
+            .setInitialDelay(30, TimeUnit.MINUTES)
             .build()
-        work.enqueueUniquePeriodicWork(WORK, ExistingPeriodicWorkPolicy.KEEP, request)
+        work.enqueueUniquePeriodicWork(WORK, ExistingPeriodicWorkPolicy.UPDATE, request)
     }
 
     private const val WORK = "update-check"

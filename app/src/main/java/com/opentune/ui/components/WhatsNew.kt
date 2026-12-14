@@ -68,9 +68,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.opentune.data.Http
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import okhttp3.Request
 
 /**
  * What changed, shown once after an update: the notes for each version
@@ -79,8 +84,12 @@ import kotlinx.coroutines.delay
 object WhatsNew {
     data class Note(val icon: ImageVector, val title: String, val line: String)
 
-    /** Newest first. Add the coming version's notes at the top when releasing. */
+    /** Newest first. Built-in fallback when offline before changelog.md is cached. */
     val NOTES: List<Pair<String, List<Note>>> = listOf(
+        "1.2.21" to listOf(
+            Note(Icons.Rounded.NewReleases, "Live What's New", "What's New now loads all past updates from a Markdown changelog hosted on music.blynx.vip and styles them natively in the app, so release notes can be updated anytime without releasing a new APK."),
+            Note(Icons.Rounded.Download, "Faster automatic updates via music.blynx.vip", "Automatic update checks now check music.blynx.vip more frequently with fresh cache-bypassed requests, live checking status, and music.blynx.vip wording instead of GitHub messages."),
+        ),
         "1.2.20" to listOf(
             Note(Icons.Rounded.FastForward, "Instant Discover playback", "In Clean up / Discover, the next song in Discover pre-buffers into the audio cache and each new card starts playing automatically as soon as you swipe to it."),
             Note(Icons.Rounded.NewReleases, "Accurate update notes", "Update downloads and What's New now show each Blynx Music release's own changelog."),
@@ -191,6 +200,9 @@ object WhatsNew {
     )
 
     private const val PREFS = "whats_new"
+    private const val CACHED_MD = "cached_changelog_md"
+    const val CHANGELOG_URL = "https://music.blynx.vip/updates/changelog.md"
+    const val FALLBACK_CHANGELOG_URL = "https://raw.githubusercontent.com/updaown-hecker/Blynx-Music/main/web/selfhost/public/updates/changelog.md"
 
     /**
      * The notes to show now, if any, and remembers the version as seen. A
@@ -226,6 +238,124 @@ object WhatsNew {
         return (listOfNotNull(stand) + notes).take(3)
     }
 
+    /** All past updates (no 3-version cap), preferring cached/live Markdown over built-in NOTES. */
+    fun allHistory(
+        context: Context?,
+        version: String,
+        changelog: String = "",
+        source: List<Pair<String, List<Note>>>? = null,
+    ): List<Pair<String, List<Note>>> {
+        val base = source?.takeIf { it.isNotEmpty() }
+            ?: context?.let(::cachedNotes)?.takeIf { it.isNotEmpty() }
+            ?: NOTES
+        val hasOwn = base.any { (v, _) -> compare(v, version) == 0 }
+        val stand = if (hasOwn) null else fromChangelog(changelog).takeIf { it.isNotEmpty() }?.let { version to it }
+        return listOfNotNull(stand) + base
+    }
+
+    fun cachedNotes(context: Context): List<Pair<String, List<Note>>>? {
+        val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(CACHED_MD, null) ?: return null
+        return parseMarkdown(raw).takeIf { it.isNotEmpty() }
+    }
+
+    /**
+     * Fetches the live Markdown changelog from music.blynx.vip (with GitHub raw
+     * fallback), caches it locally for offline launches, and parses it into
+     * native [Note] sections.
+     */
+    suspend fun fetchRemote(context: Context): List<Pair<String, List<Note>>>? = withContext(Dispatchers.IO) {
+        for (url in listOf(CHANGELOG_URL, FALLBACK_CHANGELOG_URL)) {
+            val raw = runCatching {
+                val request = Request.Builder()
+                    .url(url)
+                    .header("Cache-Control", "no-cache")
+                    .build()
+                Http.client.newCall(request).execute().use { resp ->
+                    if (!resp.isSuccessful) null else resp.body?.string()
+                }
+            }.getOrNull() ?: continue
+            val parsed = parseMarkdown(raw)
+            if (parsed.isNotEmpty()) {
+                context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                    .edit()
+                    .putString(CACHED_MD, raw)
+                    .apply()
+                return@withContext parsed
+            }
+        }
+        null
+    }
+
+    /**
+     * Parses a Markdown changelog with `## <version>` headings and `- **Title**: description`
+     * (or plain bullet) lines into native [Note] cards styled by the app.
+     */
+    internal fun parseMarkdown(markdown: String): List<Pair<String, List<Note>>> {
+        val sections = mutableListOf<Pair<String, MutableList<Note>>>()
+        var current: MutableList<Note>? = null
+        val boldLead = Regex("""^\*\*(.+?)\*\*\s*(?:[:—–-]\s*)?(.*)$""")
+        for (rawLine in markdown.lineSequence()) {
+            val line = rawLine.trim()
+            if (line.isEmpty()) continue
+            if (line.startsWith("## ") || line.startsWith("### ")) {
+                val heading = line.dropWhile { it == '#' }.trim()
+                    .removePrefix("v").removePrefix("V").trim()
+                if (heading.isNotEmpty()) {
+                    val list = mutableListOf<Note>()
+                    sections += heading to list
+                    current = list
+                }
+                continue
+            }
+            if (line.startsWith("# ")) continue
+            val list = current ?: continue
+            val isBullet = line.startsWith("- ") || line.startsWith("* ") || line.startsWith("• ") || line.startsWith("•")
+            val body = if (isBullet) line.drop(1).trim() else line
+            if (body.isEmpty()) continue
+            val match = boldLead.matchEntire(body)
+            val title: String
+            val desc: String
+            if (match != null) {
+                title = cleanInlineMarkdown(match.groupValues[1])
+                desc = cleanInlineMarkdown(match.groupValues[2])
+            } else {
+                title = cleanInlineMarkdown(body)
+                desc = ""
+            }
+            if (title.isNotEmpty()) {
+                list += Note(pickIcon(title, desc), title, desc)
+            }
+        }
+        return sections.filter { it.second.isNotEmpty() }.map { it.first to it.second.toList() }
+    }
+
+    private fun cleanInlineMarkdown(text: String): String =
+        text.replace("`", "")
+            .replace("**", "")
+            .replace("__", "")
+            .trim()
+
+    private fun pickIcon(title: String, line: String): ImageVector {
+        val hay = "$title $line".lowercase()
+        return when {
+            "swipe" in hay || "discover" in hay || "clean up" in hay -> Icons.Rounded.Swipe
+            "sync" in hay || "cloud" in hay || "backup" in hay || "download" in hay -> Icons.Rounded.Download
+            "lyric" in hay -> Icons.Rounded.Lyrics
+            "recognize" in hay || "mic" in hay || "nearby" in hay -> Icons.Rounded.Mic
+            "shuffle" in hay || "smart" in hay -> Icons.Rounded.AutoAwesome
+            "status bar" in hay || "notification" in hay || "live update" in hay -> Icons.Rounded.Notifications
+            "not interested" in hay || "hidden" in hay || "hide" in hay -> Icons.Rounded.VisibilityOff
+            "equalizer" in hay || "eq " in hay || "band" in hay -> Icons.Rounded.GraphicEq
+            "room" in hay || "listen together" in hay || "call" in hay -> Icons.Rounded.Groups
+            "heart" in hay || "like" in hay -> Icons.Rounded.Favorite
+            "glass" in hay || "blur" in hay -> Icons.Rounded.BlurOn
+            "tablet" in hay || "big screen" in hay || "fold" in hay -> Icons.Rounded.TabletAndroid
+            "welcome" in hay -> Icons.Rounded.WavingHand
+            "fast" in hay || "instant" in hay || "startup" in hay || "launch" in hay || "smoother" in hay -> Icons.Rounded.FastForward
+            else -> Icons.Rounded.NewReleases
+        }
+    }
+
     /** A store changelog's "• line" items as notes. */
     internal fun fromChangelog(text: String): List<Note> =
         text.lineSequence().map { it.trim().removePrefix("•").removePrefix("-").trim() }.filter { it.isNotEmpty() }
@@ -244,8 +374,27 @@ object WhatsNew {
 
 /** A release cover, readable feature cards, and older changes tucked into version groups. */
 @Composable
-fun WhatsNewSheet(notes: List<Pair<String, List<WhatsNew.Note>>>, version: String, onDismiss: () -> Unit) {
-    val ownNotes = notes.firstOrNull()?.first == version
+fun WhatsNewSheet(notes: List<Pair<String, List<WhatsNew.Note>>>, version: String, onDismiss: () -> Unit) =
+    WhatsNewSheet(notes = notes, version = version, loadRemote = false, onDismiss = onDismiss)
+
+@Composable
+fun WhatsNewSheet(
+    notes: List<Pair<String, List<WhatsNew.Note>>>,
+    version: String,
+    loadRemote: Boolean,
+    onDismiss: () -> Unit,
+) {
+    val context = LocalContext.current
+    var liveNotes by remember(notes) { mutableStateOf(notes) }
+    LaunchedEffect(loadRemote) {
+        if (!loadRemote) return@LaunchedEffect
+        val fetched = WhatsNew.fetchRemote(context)
+        if (!fetched.isNullOrEmpty()) {
+            liveNotes = fetched
+        }
+    }
+    val displayed = liveNotes
+    val ownNotes = displayed.firstOrNull()?.first == version
     FloatingCard(
         onDismiss = onDismiss,
         title = com.opentune.i18n.Tr.f("What's new in {0}", version),
@@ -256,8 +405,8 @@ fun WhatsNewSheet(notes: List<Pair<String, List<WhatsNew.Note>>>, version: Strin
         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())
             .padding(horizontal = 4.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             ReleaseHero(version, "Installed · ready to listen")
-            if (notes.isEmpty()) Text("You're up to date. Enjoy your music.", Modifier.padding(16.dp))
-            notes.forEachIndexed { group, (releaseVersion, list) ->
+            if (displayed.isEmpty()) Text("You're up to date. Enjoy your music.", Modifier.padding(16.dp))
+            displayed.forEachIndexed { group, (releaseVersion, list) ->
                 if (group == 0) {
                     Text(if (ownNotes) "The highlights" else com.opentune.i18n.Tr.f("In {0}", releaseVersion),
                         style = MaterialTheme.typography.titleLarge,

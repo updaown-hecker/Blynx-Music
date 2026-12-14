@@ -69,7 +69,7 @@ internal fun ReleaseNotes(text: String) {
         .background(MaterialTheme.colorScheme.surfaceContainer).padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("In this update", style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
-        if (lines.isEmpty()) Text("Release notes are available on GitHub.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (lines.isEmpty()) Text("Release notes are available on music.blynx.vip.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         lines.forEach { line ->
             val isHeading = line.startsWith('#')
             val bullet = line.startsWith("- ") || line.startsWith("* ") || line.startsWith("• ")

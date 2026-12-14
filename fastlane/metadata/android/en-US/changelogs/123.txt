@@ -1,0 +1,2 @@
+• Live What's New: What's New now loads all past updates from a Markdown changelog hosted on music.blynx.vip and styles them natively in the app, so release notes can be updated anytime without releasing a new APK.
+• Faster automatic updates via music.blynx.vip: automatic update checks now poll music.blynx.vip more frequently with cache-bypassed requests, live checking status, and music.blynx.vip wording instead of GitHub messages.

@@ -48,7 +48,7 @@ async function api(req, res, url) {
 
 const types = { '.apk':'application/vnd.android.package-archive', '.css':'text/css', '.js':'text/javascript',
   '.html':'text/html', '.svg':'image/svg+xml', '.png':'image/png', '.webp':'image/webp', '.woff2':'font/woff2',
-  '.zip':'application/zip', '.json':'application/json', '.txt':'text/plain', '.wasm':'application/wasm' };
+  '.zip':'application/zip', '.json':'application/json', '.txt':'text/plain', '.md':'text/markdown; charset=utf-8', '.wasm':'application/wasm' };
 function manifest() {
   try { return JSON.parse(readFileSync(join(data, 'android.json'), 'utf8')); }
   catch (e) { if (e.code !== 'ENOENT') throw e; return null; }
@@ -82,6 +82,11 @@ async function route(req, res) {
     const current = manifest();
     if (!current) return res.writeHead(503, {'Retry-After': '60'}).end('Waiting for a verified release');
     return res.writeHead(200, {'Content-Type':'application/json'}).end(JSON.stringify(current));
+  }
+  if (path === '/updates/changelog.md') {
+    const custom = join(data, 'changelog.md');
+    if (statSync(custom, { throwIfNoEntry: false })?.isFile()) return serve(req, res, custom);
+    return serve(req, res, join(base, 'public', 'updates', 'changelog.md'));
   }
   const asset = path.match(/^\/updates\/files\/(v\d+\.\d+\.\d+)\/(SHA256SUMS\.txt|Blynx-Music-\1-(?:arm64-v8a|universal|android-tv)\.apk)$/);
   if (asset) return serve(req, res, join(data, 'files', asset[1], asset[2]), true);

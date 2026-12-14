@@ -1,0 +1,59 @@
+# Blynx Music Changelog
+
+## 1.2.21
+- **Live What's New**: What's New now loads all past updates from a Markdown changelog hosted on `music.blynx.vip` and styles them natively in the app, so release notes can be edited or added anytime without shipping a new APK.
+- **Faster automatic updates via music.blynx.vip**: Automatic update checks now check `music.blynx.vip` much more frequently (every 30 minutes in-app and every 4 hours in the background) with fresh cache-bypassed requests, live checking status, and clean `music.blynx.vip` wording instead of GitHub messages.
+
+## 1.2.20
+- **Instant Discover playback**: In Clean up / Discover, the next Discover song pre-downloads into the audio cache and each new card starts playing automatically as soon as you swipe to it.
+- **Accurate update logs**: Update downloads and What's New now show each Blynx Music release's own changelog instead of the old 1.2.13 notes.
+
+## 1.2.19
+- **Undo fixed in Clean up / Discover**: The Undo button now reliably flies the last swiped song back into the deck from the side it left.
+- **No duplicate titles in Discover**: Discover skips suggestions whose song title already matches a track in your playlist (including alternate video, lyric, and remastered uploads).
+- **Renamed to Clean up / Discover**: Updated the playlist button, menu row, and sheet title.
+
+## 1.2.18
+- **Playlist swipe deck**: Added a jelly-spring swipeable card deck inside self-made playlists to Clean up existing songs (Keep or Remove) and Discover similar new songs to add, with instant preview and Undo.
+
+## 1.2.17
+- **Automatic two-way cloud sync**: Likes, playlists, saved lists, listening history and settings merge cleanly across your Android devices and `music.blynx.vip/backup/` without overwriting offline edits.
+- **Faster app startup**: Library and listening history now load off the main thread when opening the app, with lock-free initial reads.
+
+## 1.2.15
+- **Startup diagnostics**: Export diagnostics now records main-thread pauses and first-frame timing so slow launches can be pinpointed.
+
+## 1.2.14
+- **Recognize into playlists**: Name a song playing nearby right from a playlist's Add songs sheet and add it straight in.
+- **Smoother launch**: Background checks on opening the app now run one at a time.
+
+## 1.2.13
+- **Credits, queue & lyrics polish**: View song credits, keep lyrics awake during playback, drag shuffled songs, and improved liked-song sync, rapid skipping, sleep timer fades, and Wi-Fi downloads over VPN.
+
+## 0.4.17
+- **In the status bar**: On Android 16 and newer, the playing song shows as a Live Update chip in the status bar and lock screen.
+- **Not interested**: Hide a song or everything by its artist from radio, mixes and Home without touching your own playlists or likes.
+- **Smart shuffle**: Tap shuffle twice in the player, or long-press Shuffle on a playlist, to mix a similar song in after every four.
+- **Swipe to queue**: Swipe a song right to play it next, or left to add it to the queue.
+- **Covers that move**: Song and album covers on Home drift gently while on screen.
+- **Room on big screens**: Tablets and unfolded phones move tabs to a rail on the left with the player beside the page.
+- **A proper welcome**: New installs pick a few artists, a theme, and glass right away.
+
+## 0.4.16
+- **Lyrics in step**: Lyrics are looked up with the playing song's exact length for better timing.
+- **Better Lyrics**: Added word-by-word lyrics source in Settings › Lyrics sources.
+- **Downloaded playlists**: Download a whole album or playlist and keep it ready offline under Playlists.
+- **A burst of hearts**: Liking a song sends out a burst of hearts; albums and playlists can be saved and shared.
+- **A new equalizer**: Drag bands directly on a live response curve with gliding faders and grouped presets.
+- **Name that song, anywhere**: Home-screen widget and Quick Settings tile open song recognition and save matches to a Recognized playlist.
+- **Glass and motion**: Deeper Liquid Glass, smoother page transitions, and optional plain glass on the mini player.
+
+## 0.4.10
+- **Call the room**: Live voice calls inside Listen Together rooms with speaker rings and Hold to Talk.
+- **A beam for lossless**: Lossless playback shows a glowing beam around the quality pill.
+- **Updates that don't fall behind**: Always offers the newest update with a badge until installed.
+
+## 0.4.9
+- **Rooms you let people into**: Knock-to-join Listen Together rooms with host approval and voice notes.
+- **Faster downloads**: Multi-part parallel song downloads and 3-at-a-time playlist downloads.
+- **A cleaner seek bar**: Song sections show as subtle dots ahead of the playhead.

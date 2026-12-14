@@ -81,7 +81,7 @@ object Updater {
         val part = File(dir, apk.name + ".part")
         val digest = MessageDigest.getInstance("SHA-256")
         Http.client.newCall(Request.Builder().url(apk.url).build()).execute().use { r ->
-            if (!r.isSuccessful) throw IOException("GitHub answered ${r.code}")
+            if (!r.isSuccessful) throw IOException("music.blynx.vip answered ${r.code}")
             val body = r.body ?: throw IOException("Empty download")
             val total = body.contentLength().takeIf { it > 0 } ?: apk.bytes
             body.byteStream().use { input ->

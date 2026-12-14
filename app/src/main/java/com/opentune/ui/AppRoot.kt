@@ -232,7 +232,12 @@ fun AppRoot(vm: PlayerViewModel) {
     var whatsNew by remember { mutableStateOf<List<Pair<String, List<com.opentune.ui.components.WhatsNew.Note>>>>(emptyList()) }
     LaunchedEffect(Unit) { whatsNew = com.opentune.ui.components.WhatsNew.due(appContext, com.opentune.BuildConfig.VERSION_NAME) }
     if (whatsNew.isNotEmpty() && update == null) {
-        com.opentune.ui.components.WhatsNewSheet(whatsNew, com.opentune.BuildConfig.VERSION_NAME, onDismiss = { whatsNew = emptyList() })
+        com.opentune.ui.components.WhatsNewSheet(
+            com.opentune.ui.components.WhatsNew.allHistory(appContext, com.opentune.BuildConfig.VERSION_NAME, com.opentune.BuildConfig.CHANGELOG),
+            com.opentune.BuildConfig.VERSION_NAME,
+            onDismiss = { whatsNew = emptyList() },
+            loadRemote = true,
+        )
     }
     // After a few days of use, ask about a GitHub star at most once a month.
     // Leave time for startup and keep the invitation clear of update screens.

@@ -42,6 +42,40 @@ class WhatsNewTest {
         assertEquals(1, WhatsNew.since("0.3.6", "0.3.7", "• Ignored").size)
     }
 
+    @Test fun parsesMarkdownChangelogAndShowsAllPastUpdates() {
+        val md = """
+            # Blynx Music Changelog
+
+            ## v1.2.21
+            - **Live What's New**: Loads from `music.blynx.vip/updates/changelog.md` and styles natively.
+
+            ## 1.2.20
+            - **Instant Discover playback** — Next song pre-downloads and auto-plays.
+            - Plain bullet item
+
+            ## 1.2.19
+            * **Undo fixed**: Last swiped song flies back into the deck.
+
+            ## 1.2.18
+            - **Playlist swipe deck**: Clean up and Discover inside playlists.
+        """.trimIndent()
+
+        val parsed = WhatsNew.parseMarkdown(md)
+        assertEquals(listOf("1.2.21", "1.2.20", "1.2.19", "1.2.18"), parsed.map { it.first })
+        assertEquals("Live What's New", parsed[0].second[0].title)
+        assertEquals("Loads from music.blynx.vip/updates/changelog.md and styles natively.", parsed[0].second[0].line)
+        assertEquals("Instant Discover playback", parsed[1].second[0].title)
+        assertEquals("Next song pre-downloads and auto-plays.", parsed[1].second[0].line)
+        assertEquals("Plain bullet item", parsed[1].second[1].title)
+        assertEquals("", parsed[1].second[1].line)
+
+        // allHistory keeps every version (no 3-version cap).
+        val all = WhatsNew.allHistory(null, "1.2.21", source = parsed)
+        assertEquals(4, all.size)
+        assertEquals(listOf("1.2.21", "1.2.20", "1.2.19", "1.2.18"), all.map { it.first })
+        assertEquals(true, WhatsNew.allHistory(null, "1.2.21").size > 3)
+    }
+
     /** A version released without notes is still the one named; the notes shown carry their own number. */
     @Test fun aVersionWithoutNotesIsNamedInTheTitle() {
         compose.setContent {

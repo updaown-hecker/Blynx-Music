@@ -13,12 +13,14 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import com.opentune.ui.theme.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -26,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import com.opentune.BuildConfig
 import com.opentune.data.UpdateCheck
 import com.opentune.data.UpdateLock
+import com.opentune.data.Updater
 import com.opentune.ui.components.ReleaseHero
 import com.opentune.ui.components.ReleaseNotes
 
@@ -39,6 +42,9 @@ fun UpdateRequiredScreen(found: UpdateCheck.Release, behind: Int) {
     val install = rememberUpdateInstall(found)
     val release = install.release
     val progress = install.progress
+    val installState by Updater.installState.collectAsState()
+    val busy = progress != null || installState.isActive
+
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(
             Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 32.dp),
@@ -52,16 +58,31 @@ fun UpdateRequiredScreen(found: UpdateCheck.Release, behind: Int) {
                     style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 ReleaseHero(release.version, com.opentune.i18n.Tr.f("Required update · you have {0}", BuildConfig.VERSION_NAME))
+                if (installState.isActive || installState is Updater.InstallState.Installed) {
+                    LiveUpdateProgressCard(installState)
+                }
                 Button(
-                    enabled = progress == null,
+                    enabled = !busy,
                     onClick = { if (release.apk == null) install.openReleasePage() else install.start() },
                     modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
                 ) {
-                    Text(if (progress != null) "Downloading…" else if (release.apk == null) "Open release page" else com.opentune.i18n.Tr.f("Update to {0}", release.version))
+                    Text(
+                        when {
+                            installState is Updater.InstallState.Downloading ->
+                                com.opentune.i18n.Tr.f("Downloading… {0}%", ((installState as Updater.InstallState.Downloading).progress * 100).toInt())
+                            installState is Updater.InstallState.Verifying -> com.opentune.i18n.Tr.t("Verifying update…")
+                            installState is Updater.InstallState.Staging ->
+                                com.opentune.i18n.Tr.f("Preparing install… {0}%", ((installState as Updater.InstallState.Staging).progress * 100).toInt())
+                            installState is Updater.InstallState.Installing -> com.opentune.i18n.Tr.t("Installing update…")
+                            installState is Updater.InstallState.WaitingForUser -> com.opentune.i18n.Tr.t("Waiting for confirmation…")
+                            installState is Updater.InstallState.Installed -> com.opentune.i18n.Tr.t("Update installed")
+                            progress != null -> com.opentune.i18n.Tr.t("Downloading…")
+                            release.apk == null -> com.opentune.i18n.Tr.t("Open release page")
+                            else -> com.opentune.i18n.Tr.f("Update to {0}", release.version)
+                        }
+                    )
                 }
-                progress?.let { p ->
-                    LinearProgressIndicator(progress = { p }, modifier = Modifier.fillMaxWidth())
-                    Text(com.opentune.i18n.Tr.f("Downloading · {0}%", (p * 100).toInt()), style = MaterialTheme.typography.labelMedium)
+                if (progress != null) {
                     TextButton(onClick = install::cancel, modifier = Modifier.fillMaxWidth()) { Text("Cancel download") }
                 }
                 install.error?.let {
@@ -70,7 +91,7 @@ fun UpdateRequiredScreen(found: UpdateCheck.Release, behind: Int) {
                         modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(MaterialTheme.colorScheme.errorContainer).padding(16.dp),
                     )
                 }
-                if (progress == null && release.apk != null) {
+                if (!busy && release.apk != null) {
                     // For a phone that can't install it here (an app store's build, a blocked installer).
                     TextButton(onClick = install::openReleasePage, modifier = Modifier.fillMaxWidth()) { Text("Download from the release page") }
                 }

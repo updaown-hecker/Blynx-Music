@@ -1,5 +1,9 @@
 # Blynx Music Changelog
 
+## 1.2.25
+- **Live animated installer progress**: In-app updates now show real-time `PackageInstaller` stages — downloading, SHA-256 verification, staging into Android's installer, live install progress via session callbacks, and automatic restart — with a smooth animated progress card in both the update dialog and required-update screen.
+- **Fewer update confirmations on Android 12+**: Declared `UPDATE_PACKAGES_WITHOUT_USER_ACTION` and set `USER_ACTION_NOT_REQUIRED` for self-updates so Android can install updates in place without an extra confirmation prompt when permitted.
+
 ## 1.2.24
 - **Fixed severe lag after 24+ hours of use**: Moved 12-hour Home genre & Discover mix refreshes, snapshot saving, and artist genre lookups off the main thread (batching updates instead of triggering cascading recompositions), replaced per-image main-thread disk `stat()` calls and full-directory scans in the artwork cache with an in-memory index, deferred animated-cover video cache initialization to a background thread, and prevented cloud live-sync from re-triggering itself after applying remote merges.
 

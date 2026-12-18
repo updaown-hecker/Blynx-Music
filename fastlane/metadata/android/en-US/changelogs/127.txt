@@ -1,0 +1,2 @@
+- Live animated installing progress card showing real-time download, verification, staging, and PackageInstaller session progress.
+- Declared UPDATE_PACKAGES_WITHOUT_USER_ACTION and USER_ACTION_NOT_REQUIRED for smoother Android 12+ self-updates.

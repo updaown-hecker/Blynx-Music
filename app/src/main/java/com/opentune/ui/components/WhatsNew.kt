@@ -86,6 +86,9 @@ object WhatsNew {
 
     /** Newest first. Built-in fallback when offline before changelog.md is cached. */
     val NOTES: List<Pair<String, List<Note>>> = listOf(
+        "1.2.25" to listOf(
+            Note(Icons.Rounded.FastForward, "Live animated installing progress", "In-app updates now show real-time download, verification, staging, and live PackageInstaller session progress with an animated progress card, plus smoother Android 12+ self-update permission handling."),
+        ),
         "1.2.24" to listOf(
             Note(Icons.Rounded.FastForward, "Fixed lag after 24+ hours of use", "Moved 12-hour Home mix refreshes and artist genre lookups off the main thread, replaced per-cover disk checks with an in-memory artwork index, deferred animated cover cache init to a background thread, and stopped cloud sync from re-triggering after remote merges."),
         ),

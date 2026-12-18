@@ -290,18 +290,32 @@ internal object LoopCache {
     private const val MAX_BYTES = 150L * 1024 * 1024
     @Volatile private var cache: androidx.media3.datasource.cache.SimpleCache? = null
 
-    fun dataSource(context: android.content.Context): androidx.media3.datasource.DataSource.Factory {
-        val app = context.applicationContext
-        val c = cache ?: synchronized(this) {
+    private fun getOrCreate(app: android.content.Context): androidx.media3.datasource.cache.SimpleCache =
+        cache ?: synchronized(this) {
             cache ?: androidx.media3.datasource.cache.SimpleCache(
                 java.io.File(app.cacheDir, "video-loops"),
                 androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor(MAX_BYTES),
                 androidx.media3.database.StandaloneDatabaseProvider(app),
             ).also { cache = it }
         }
-        return androidx.media3.datasource.cache.CacheDataSource.Factory()
-            .setCache(c)
-            .setUpstreamDataSourceFactory(androidx.media3.datasource.DefaultDataSource.Factory(app))
-            .setFlags(androidx.media3.datasource.cache.CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
+
+    fun dataSource(context: android.content.Context): androidx.media3.datasource.DataSource.Factory {
+        val app = context.applicationContext
+        val upstream = androidx.media3.datasource.DefaultDataSource.Factory(app)
+        val existing = cache
+        if (existing != null) {
+            return androidx.media3.datasource.cache.CacheDataSource.Factory()
+                .setCache(existing)
+                .setUpstreamDataSourceFactory(upstream)
+                .setFlags(androidx.media3.datasource.cache.CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
+        }
+        // Defer SimpleCache + SQLite initialization until ExoPlayer's background loader thread opens a clip.
+        return androidx.media3.datasource.DataSource.Factory {
+            androidx.media3.datasource.cache.CacheDataSource.Factory()
+                .setCache(getOrCreate(app))
+                .setUpstreamDataSourceFactory(upstream)
+                .setFlags(androidx.media3.datasource.cache.CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
+                .createDataSource()
+        }
     }
 }

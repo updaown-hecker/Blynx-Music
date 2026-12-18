@@ -7,9 +7,11 @@ import java.text.Normalizer
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -51,30 +53,40 @@ object ArtistGenres {
     /** The genre filed for [artist], if it's been looked up and Apple knows it. */
     fun genreOf(artist: String): String? = found.value[key(artist)]
 
+    private val COMBINING_MARKS = Regex("\\p{M}+")
+    private val NON_ALNUM = Regex("[^\\p{L}\\p{N}]")
+
     /**
      * Looks up the genres not known yet for [artists], in that order, at most [max] of them
      * this time. Stops at the first failed request, to carry on another time.
      */
     suspend fun learn(artists: List<String>, max: Int = 25) {
         if (!learning.compareAndSet(false, true)) return
+        val learned = mutableMapOf<String, String>()
         try {
-            var asked = 0
-            for (artist in artists.distinctBy(::key)) {
-                if (asked >= max) break
-                val k = key(artist)
-                if (k.isEmpty() || k in found.value || prefs?.contains(k) == true) continue
-                asked++
-                val genre = try {
-                    val url = "https://itunes.apple.com/search".toHttpUrl().newBuilder()
-                        .addQueryParameter("term", artist).addQueryParameter("media", "music")
-                        .addQueryParameter("entity", "musicArtist").addQueryParameter("limit", "10")
-                        .addQueryParameter("country", Locale.getDefault().country.takeIf { it.length == 2 } ?: "US").build()
-                    pick(Json.parseToJsonElement(AppleSearchGate.paced { LosslessHttp.text(url.toString()) }).jsonObject, artist)
-                } catch (e: CancellationException) { throw e } catch (_: Exception) { return }
-                prefs?.edit()?.putString(k, "${System.currentTimeMillis()}|${genre.orEmpty()}")?.apply()
-                if (genre != null) found.value = found.value + (k to genre)
+            withContext(Dispatchers.IO) {
+                var asked = 0
+                val known = found.value
+                for (artist in artists.distinctBy(::key)) {
+                    if (asked >= max) break
+                    val k = key(artist)
+                    if (k.isEmpty() || k in known || k in learned || prefs?.contains(k) == true) continue
+                    asked++
+                    val genre = try {
+                        val url = "https://itunes.apple.com/search".toHttpUrl().newBuilder()
+                            .addQueryParameter("term", artist).addQueryParameter("media", "music")
+                            .addQueryParameter("entity", "musicArtist").addQueryParameter("limit", "10")
+                            .addQueryParameter("country", Locale.getDefault().country.takeIf { it.length == 2 } ?: "US").build()
+                        pick(Json.parseToJsonElement(AppleSearchGate.paced { LosslessHttp.text(url.toString()) }).jsonObject, artist)
+                    } catch (e: CancellationException) { throw e } catch (_: Exception) { return@withContext }
+                    prefs?.edit()?.putString(k, "${System.currentTimeMillis()}|${genre.orEmpty()}")?.apply()
+                    if (genre != null) learned[k] = genre
+                }
             }
         } finally {
+            if (learned.isNotEmpty()) {
+                found.value = found.value + learned
+            }
             learning.set(false)
         }
     }
@@ -104,7 +116,7 @@ object ArtistGenres {
     /** One spelling of a name: case, accents, spacing and punctuation don't make another artist. */
     fun key(artist: String): String =
         Normalizer.normalize(artist, Normalizer.Form.NFKD).lowercase(Locale.ROOT)
-            .replace(Regex("\\p{M}+"), "").replace(Regex("[^\\p{L}\\p{N}]"), "")
+            .replace(COMBINING_MARKS, "").replace(NON_ALNUM, "")
 
     private fun parse(value: String): Pair<Long, String>? {
         val bar = value.indexOf('|')

@@ -58,6 +58,7 @@ class AndroidCloudBackupWorker(context: Context, parameters: WorkerParameters) :
                     LibraryStore.playlists.drop(1),
                     LibraryStore.savedLists.drop(1),
                 ).debounce(4_000L).collect {
+                    if (AndroidCloudBackup.isRemoteApplyCurrent()) return@collect
                     if (AndroidCloudBackup.hasConnection(app)) {
                         AndroidCloudBackup.sync(app)
                     }

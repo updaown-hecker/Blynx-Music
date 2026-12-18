@@ -3,9 +3,13 @@ package com.opentune.data.history
 import android.content.Context
 import android.content.SharedPreferences
 import com.opentune.data.model.Song
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
@@ -26,6 +30,7 @@ object MixSnapshots {
     internal data class SavedMix(val id: String, val title: String, val subtitle: String, val songs: List<Song>)
 
     private val json = Json { ignoreUnknownKeys = true }
+    private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var prefs: SharedPreferences? = null
     private val saved = mapOf(GENRES to MutableStateFlow<Saved?>(null), DISCOVER to MutableStateFlow<Saved?>(null))
     private val shown = mapOf(GENRES to MutableStateFlow<List<DailyMixes.Mix>>(emptyList()), DISCOVER to MutableStateFlow<List<DailyMixes.Mix>>(emptyList()))
@@ -62,7 +67,10 @@ object MixSnapshots {
     fun save(key: String, mixes: List<DailyMixes.Mix>, nowMs: Long = System.currentTimeMillis()) {
         val s = Saved(nowMs, mixes.map { SavedMix(it.id, it.title, it.subtitle, it.songs) })
         publish(key, s)
-        prefs?.edit()?.putString(key, json.encodeToString(Saved.serializer(), s))?.apply()
+        val p = prefs ?: return
+        ioScope.launch {
+            runCatching { p.edit().putString(key, json.encodeToString(Saved.serializer(), s)).apply() }
+        }
     }
 
     private fun publish(key: String, s: Saved?) {

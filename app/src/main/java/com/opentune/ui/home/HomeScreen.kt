@@ -221,12 +221,12 @@ fun HomeScreen(
     // turns up that has no mix yet.
     val savedGenreMixes by com.opentune.data.history.MixSnapshots.mixes(com.opentune.data.history.MixSnapshots.GENRES).collectAsState()
     LaunchedEffect(records.size / 10, artistGenres.size) {
-        val built = withContext(Dispatchers.Default) {
-            com.opentune.data.history.GenreMixes.build(records, { artistGenres[com.opentune.data.metadata.ArtistGenres.key(it)] }, hidden = hidden)
-        }
-        val key = com.opentune.data.history.MixSnapshots.GENRES
-        if (built.isNotEmpty() && com.opentune.data.history.MixSnapshots.due(key, built.map { it.id })) {
-            com.opentune.data.history.MixSnapshots.save(key, built)
+        withContext(Dispatchers.Default) {
+            val built = com.opentune.data.history.GenreMixes.build(records, { artistGenres[com.opentune.data.metadata.ArtistGenres.key(it)] }, hidden = hidden)
+            val key = com.opentune.data.history.MixSnapshots.GENRES
+            if (built.isNotEmpty() && com.opentune.data.history.MixSnapshots.due(key, built.map { it.id })) {
+                com.opentune.data.history.MixSnapshots.save(key, built)
+            }
         }
     }
     // A song or artist hidden since stays out straight away.
@@ -279,12 +279,14 @@ fun HomeScreen(
     }
     LaunchedEffect(discoverSeeds.keys.toList()) {
         if (discoverSeeds.isEmpty()) return@LaunchedEffect
-        val played = records.mapTo(HashSet()) { it.videoId } + com.opentune.data.library.LibraryStore.liked.value.map { it.videoId }
-        val known = records.mapTo(HashSet()) { com.opentune.data.history.Wrapped.mainArtist(it.artist) } + followed.map { it.name }
-        com.opentune.data.reco.GenreDiscover.refresh(
-            discoverSeeds, played, hidden,
-            { a -> com.opentune.data.metadata.ArtistGenres.genreOf(a) }, known,
-        ) { com.opentune.data.reco.Recommendations.youtube(it.videoId) }
+        withContext(Dispatchers.Default) {
+            val played = records.mapTo(HashSet()) { it.videoId } + com.opentune.data.library.LibraryStore.liked.value.map { it.videoId }
+            val known = records.mapTo(HashSet()) { com.opentune.data.history.Wrapped.mainArtist(it.artist) } + followed.map { it.name }
+            com.opentune.data.reco.GenreDiscover.refresh(
+                discoverSeeds, played, hidden,
+                { a -> com.opentune.data.metadata.ArtistGenres.genreOf(a) }, known,
+            ) { com.opentune.data.reco.Recommendations.youtube(it.videoId) }
+        }
     }
     val discover = remember(discoverMixes, hidden) {
         discoverMixes.mapNotNull { m -> hidden.songs(m.songs).takeIf { it.size >= 6 }?.let { m.copy(songs = it) } }

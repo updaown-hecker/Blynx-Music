@@ -1,0 +1,2 @@
+- Fixed severe lag appearing after 24+ hours of use by moving 12-hour Home mix refreshes, genre lookups, and snapshot writes off the main thread.
+- Replaced per-image main-thread disk checks and directory scans in the artwork cache with an in-memory index, deferred animated cover cache initialization to a background thread, and prevented cloud live-sync from re-triggering itself after remote merges.

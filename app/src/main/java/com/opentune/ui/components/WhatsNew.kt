@@ -86,6 +86,9 @@ object WhatsNew {
 
     /** Newest first. Built-in fallback when offline before changelog.md is cached. */
     val NOTES: List<Pair<String, List<Note>>> = listOf(
+        "1.2.24" to listOf(
+            Note(Icons.Rounded.FastForward, "Fixed lag after 24+ hours of use", "Moved 12-hour Home mix refreshes and artist genre lookups off the main thread, replaced per-cover disk checks with an in-memory artwork index, deferred animated cover cache init to a background thread, and stopped cloud sync from re-triggering after remote merges."),
+        ),
         "1.2.23" to listOf(
             Note(Icons.Rounded.TabletAndroid, "Polished tablet & foldable layout", "Docked side player scales cleanly on mid-size tablets, Library playlists expand to 3–5 columns, Speed Dial uses a compact 4–5 column grid, and playlist/album hero covers stay sized so tracks remain in view."),
         ),

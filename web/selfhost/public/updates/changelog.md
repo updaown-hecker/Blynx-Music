@@ -1,5 +1,8 @@
 # Blynx Music Changelog
 
+## 1.2.24
+- **Fixed severe lag after 24+ hours of use**: Moved 12-hour Home genre & Discover mix refreshes, snapshot saving, and artist genre lookups off the main thread (batching updates instead of triggering cascading recompositions), replaced per-image main-thread disk `stat()` calls and full-directory scans in the artwork cache with an in-memory index, deferred animated-cover video cache initialization to a background thread, and prevented cloud live-sync from re-triggering itself after applying remote merges.
+
 ## 1.2.23
 - **Much better tablet & foldable layout**: The docked side player now scales smoothly to fit mid-size tablets and foldables without cramping the page, Library playlists scale to 3–5 columns instead of 2 giant cards, Home Speed Dial switches to a compact 4–5 column grid, playlist/album hero covers are capped so Play and songs stay in view, and wide pages use up to `1040dp` with a cleanly centered bottom mini-player.
 

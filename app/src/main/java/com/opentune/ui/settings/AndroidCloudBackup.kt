@@ -55,9 +55,18 @@ internal object AndroidCloudBackup {
     }
 
     private var lastCheckedSnapshot: Pair<Device, SnapshotState>? = null
+    @Volatile private var lastAppliedLibraryIdentity: Any? = null
     private val mutex = Mutex()
     private val status = MutableStateFlow(Status())
     val state = status.asStateFlow()
+
+    /** True when the current library snapshot is still the exact one just applied from a remote sync/restore. */
+    internal fun isRemoteApplyCurrent(currentIdentity: Any = LibraryStore.backupIdentity()): Boolean =
+        lastAppliedLibraryIdentity != null && currentIdentity === lastAppliedLibraryIdentity
+
+    internal fun markRemoteApplied(identity: Any = LibraryStore.backupIdentity()) {
+        lastAppliedLibraryIdentity = identity
+    }
 
     suspend fun connectionLink(context: Context): String? = operation {
         val token = ByteArray(32).also(SecureRandom()::nextBytes).hex()
@@ -143,6 +152,7 @@ internal object AndroidCloudBackup {
             if (localChanged) {
                 try {
                     apply(merged)
+                    markRemoteApplied()
                 } catch (failure: Exception) {
                     apply(localDoc)
                     throw failure
@@ -205,6 +215,7 @@ internal object AndroidCloudBackup {
         val previous = snapshot()
         try {
             apply(doc)
+            markRemoteApplied()
         } catch (failure: Exception) {
             apply(previous)
             throw failure
@@ -226,6 +237,7 @@ internal object AndroidCloudBackup {
         baseFile(context).delete()
         AndroidCloudBackupWorker.cancel(context)
         lastCheckedSnapshot = null
+        lastAppliedLibraryIdentity = null
         status.value = Status()
     }
 

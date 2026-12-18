@@ -310,7 +310,9 @@ object LibraryStore {
         _hidden.value = HiddenList(d.hiddenSongs, d.hiddenArtists)
         _disliked.value = d.disliked
         _smart.value = d.smartPlaylists
-        LibraryArtwork.keep(d.liked.map { it.thumbnailUrl } + d.playlists.flatMap { p -> p.songs.map { it.thumbnailUrl } })
+        scope.launch {
+            LibraryArtwork.keep(d.liked.map { it.thumbnailUrl } + d.playlists.flatMap { p -> p.songs.map { it.thumbnailUrl } })
+        }
     }
 
     private fun publishPlaylists(d: LibraryDocument = doc.value) {

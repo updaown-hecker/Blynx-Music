@@ -26,11 +26,17 @@ import com.opentune.data.model.ArtistPage
 import com.opentune.data.model.ShelfItem
 import com.opentune.data.settings.AppSettings
 import java.io.File
+import java.util.concurrent.FutureTask
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
@@ -64,17 +70,61 @@ object NewReleases {
 
     private val json = Json { ignoreUnknownKeys = true }
     private val lock = Mutex()
+    private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    /** True before [init] and once the file has been read: there is nothing to wait for either way. */
+    private val ready = MutableStateFlow(true)
+    private val loadLock = Any()
+    private val saveLock = Any()
+    private var pendingLoad: FutureTask<List<Followed>>? = null
+    private var loaded = false
     private var file: File? = null
     private var appContext: Context? = null
     private val _followed = MutableStateFlow<List<Followed>>(emptyList())
     val followed: StateFlow<List<Followed>> = _followed.asStateFlow()
 
+    /**
+     * Reads the followed list on [Dispatchers.IO]. The file holds every artist's seen-release ids,
+     * so a long-followed account can have a large JSON document; Application.onCreate must not
+     * decode it on the main thread. Work that needs the list either awaits [ready] or calls
+     * [ensureLoaded], which only blocks if a write somehow wins the race against the first read.
+     */
     fun init(context: Context) {
-        appContext = context.applicationContext
-        val f = File(context.filesDir, "followed-artists.json")
+        val app = context.applicationContext
+        appContext = app
+        val f = File(app.filesDir, "followed-artists.json")
         file = f
-        _followed.value = runCatching { json.decodeFromString(ListSerializer(Followed.serializer()), f.readText()) }.getOrDefault(emptyList())
-        schedule(context)
+        val task = FutureTask {
+            runCatching { json.decodeFromString(ListSerializer(Followed.serializer()), f.readText()) }.getOrDefault(emptyList())
+        }
+        synchronized(loadLock) {
+            pendingLoad = task
+            loaded = false
+            ready.value = false
+        }
+        ioScope.launch {
+            task.run()
+            finishLoad(task)
+            scheduleNow(app)
+        }
+    }
+
+    /** Waits until [init]'s background read has finished (or returns at once if it hasn't been called). */
+    suspend fun awaitReady() { ready.first { it } }
+
+    private fun finishLoad(task: FutureTask<List<Followed>>) {
+        synchronized(loadLock) {
+            if (pendingLoad !== task) return
+            pendingLoad = null
+            loaded = true
+            _followed.value = task.get()
+            ready.value = true
+        }
+    }
+
+    private fun ensureLoaded() {
+        val task = synchronized(loadLock) { if (loaded) return else pendingLoad ?: return }
+        task.run()
+        finishLoad(task)
     }
 
     fun isFollowed(browseId: String) = _followed.value.any { it.browseId == browseId }
@@ -96,12 +146,14 @@ object NewReleases {
         add(context, Followed(browseId, name, thumbnailUrl))
 
     private fun add(context: Context, artist: Followed) {
+        ensureLoaded()
         _followed.value = listOf(artist) + _followed.value.filterNot { it.browseId == artist.browseId }
         save()
         schedule(context)
     }
 
     fun unfollow(context: Context, browseId: String) {
+        ensureLoaded()
         _followed.value = _followed.value.filterNot { it.browseId == browseId }
         save()
         schedule(context)
@@ -117,6 +169,7 @@ object NewReleases {
 
     /** Reads every followed artist's page; the releases not seen before. Updates what's been seen. */
     suspend fun check(): List<Release> = lock.withLock {
+        awaitReady()
         val out = mutableListOf<Release>()
         val updated = _followed.value.map { artist ->
             val page = try {
@@ -149,8 +202,21 @@ object NewReleases {
         return fresh to known
     }
 
-    /** Runs the twice-daily check while anyone is followed and alerts are on. */
+    /**
+     * Runs the twice-daily check while anyone is followed and alerts are on.
+     * Enqueueing/cancelling touches WorkManager's database, so it always runs on [ioScope];
+     * it waits for the followed list first, or a start before the file has loaded would
+     * cancel alerts for an account that does follow artists.
+     */
     fun schedule(context: Context) {
+        val app = context.applicationContext
+        ioScope.launch {
+            awaitReady()
+            scheduleNow(app)
+        }
+    }
+
+    private fun scheduleNow(context: Context) {
         // WorkManager is set up by AndroidX Startup before the app runs; if it
         // isn't (a test, a broken install), alerts just don't get scheduled.
         val work = runCatching { WorkManager.getInstance(context) }
@@ -204,12 +270,17 @@ object NewReleases {
         }
     }
 
+    /** Writes on [ioScope]; encoding and disk IO never run on the thread that followed/unfollowed. */
     private fun save() {
         val f = file ?: return
-        runCatching {
-            val tmp = File(f.parentFile, "${f.name}.tmp")
-            tmp.writeText(json.encodeToString(ListSerializer(Followed.serializer()), _followed.value))
-            tmp.renameTo(f)
+        ioScope.launch {
+            synchronized(saveLock) {
+                runCatching {
+                    val tmp = File(f.parentFile, "${f.name}.tmp")
+                    tmp.writeText(json.encodeToString(ListSerializer(Followed.serializer()), _followed.value))
+                    tmp.renameTo(f)
+                }
+            }
         }
     }
 

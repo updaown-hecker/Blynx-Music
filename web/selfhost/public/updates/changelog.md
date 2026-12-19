@@ -1,5 +1,8 @@
 # Blynx Music Changelog
 
+## 1.2.26
+- **Hardened against the >24h lag**: App startup no longer decodes Home's kept mixes, learned artist genres, or followed artists on the main thread; Home's feed filtering, arranging, and duplicate removal now run off the main thread; every local Home/mix/daylist/smart-download scan shares one background lane so work that comes due after a day away runs in order instead of fanning out and starving the UI; hidden-word matching no longer recompiles a regex per song; update APK cleanup and cloud-backup scheduling moved off the startup thread.
+
 ## 1.2.25
 - **Live animated installer progress**: In-app updates now show real-time `PackageInstaller` stages — downloading, SHA-256 verification, staging into Android's installer, live install progress via session callbacks, and automatic restart — with a smooth animated progress card in both the update dialog and required-update screen.
 - **Fewer update confirmations on Android 12+**: Declared `UPDATE_PACKAGES_WITHOUT_USER_ACTION` and set `USER_ACTION_NOT_REQUIRED` for self-updates so Android can install updates in place without an extra confirmation prompt when permitted.

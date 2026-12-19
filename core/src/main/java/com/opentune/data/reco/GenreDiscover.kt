@@ -40,31 +40,36 @@ object GenreDiscover {
         genreOf: (artist: String) -> String?,
         knownArtists: Set<String>,
         radio: suspend (Song) -> List<Song>,
-    ) = withContext(Dispatchers.Default) {
-        gate.withLock {
-            val genres = seeds.keys.take(MAX_GENRES)
-            if (!MixSnapshots.due(MixSnapshots.DISCOVER, genres.map(::idOf))) return@withLock
-            val made = genres.mapNotNull { genre ->
-                val radios = seeds.getValue(genre).take(SEEDS_PER_GENRE).map { seed ->
-                    try { radio(seed) } catch (e: CancellationException) { throw e } catch (_: Exception) { emptyList() }
+    ) {
+        // The snapshots are read on IO at start; wait for them so a 12-hour-old cache isn't
+        // mistaken for an empty one and rebuilt at the same moment the genre mixes are.
+        MixSnapshots.awaitReady()
+        withContext(Dispatchers.IO) {
+            gate.withLock {
+                val genres = seeds.keys.take(MAX_GENRES)
+                if (!MixSnapshots.due(MixSnapshots.DISCOVER, genres.map(::idOf))) return@withLock
+                val made = genres.mapNotNull { genre ->
+                    val radios = seeds.getValue(genre).take(SEEDS_PER_GENRE).map { seed ->
+                        try { radio(seed) } catch (e: CancellationException) { throw e } catch (_: Exception) { emptyList() }
+                    }
+                    val songs = pick(genre, radios, played, hidden, genreOf, knownArtists)
+                    if (songs.size < MIN_SONGS) return@mapNotNull null
+                    val newArtists = songs.map { Wrapped.mainArtist(it.artist) }.filter { a -> knownArtists.none { it.equals(a, true) } }.distinct()
+                    DailyMixes.Mix(
+                        idOf(genre),
+                        com.opentune.i18n.Tr.f("Discover {0}", genre),
+                        if (newArtists.isEmpty()) com.opentune.i18n.Tr.t("New songs from artists you know")
+                        else com.opentune.i18n.Tr.f("New to you: {0}", newArtists.take(3).joinToString(", ")),
+                        songs,
+                    )
                 }
-                val songs = pick(genre, radios, played, hidden, genreOf, knownArtists)
-                if (songs.size < MIN_SONGS) return@mapNotNull null
-                val newArtists = songs.map { Wrapped.mainArtist(it.artist) }.filter { a -> knownArtists.none { it.equals(a, true) } }.distinct()
-                DailyMixes.Mix(
-                    idOf(genre),
-                    com.opentune.i18n.Tr.f("Discover {0}", genre),
-                    if (newArtists.isEmpty()) com.opentune.i18n.Tr.t("New songs from artists you know")
-                    else com.opentune.i18n.Tr.f("New to you: {0}", newArtists.take(3).joinToString(", ")),
-                    songs,
-                )
+                // A failed try (offline, say) keeps what there was rather than emptying the row,
+                // and leaves it due, to be tried again next time.
+                if (made.isEmpty()) return@withLock
+                // A genre whose radios came back with nothing keeps the mix it had.
+                val ids = genres.map(::idOf)
+                MixSnapshots.save(MixSnapshots.DISCOVER, ids.mapNotNull { id -> made.firstOrNull { it.id == id } ?: mixes.value.firstOrNull { it.id == id } })
             }
-            // A failed try (offline, say) keeps what there was rather than emptying the row,
-            // and leaves it due, to be tried again next time.
-            if (made.isEmpty()) return@withLock
-            // A genre whose radios came back with nothing keeps the mix it had.
-            val ids = genres.map(::idOf)
-            MixSnapshots.save(MixSnapshots.DISCOVER, ids.mapNotNull { id -> made.firstOrNull { it.id == id } ?: mixes.value.firstOrNull { it.id == id } })
         }
     }
 

@@ -1,0 +1,1 @@
+- Hardened against the >24h lag: kept mixes, artist genres, and followed artists load off the main thread at startup, Home's feed filtering/arranging/dedup run in the background, and all local Home, mix, daylist, and smart-download scans share a single background lane so day-old refreshes never flood the CPU or stall the UI.

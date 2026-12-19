@@ -125,8 +125,14 @@ class SmartDownloadWorker(context: Context, parameters: WorkerParameters) : Coro
     override suspend fun doWork(): Result {
         if (!AppSettings.library.value.smartDownloads) return Result.success()
         if (!SmartDownloads.allowed(applicationContext)) return Result.retry()
-        val desired = smartDownloadSelection(SmartDownloads.candidates(), Downloads.entries.value,
-            AppSettings.library.value.smartDownloadLimit)
+        // Building today's mixes scans the whole history. Use the same single local lane as Home,
+        // so a smart-download pass that comes due after a day away waits behind Home's refresh
+        // instead of competing with it (and with the UI) for every core.
+        com.opentune.data.history.MixSnapshots.awaitReady()
+        val desired = withContext(com.opentune.data.LocalCompute.lane) {
+            smartDownloadSelection(SmartDownloads.candidates(), Downloads.entries.value,
+                AppSettings.library.value.smartDownloadLimit)
+        }
         val ids = desired.mapTo(HashSet()) { it.videoId }
         Downloads.entries.value.values.filter { it.smartDownload && it.song.videoId !in ids }
             .forEach { Downloads.removeSmart(applicationContext, it.song.videoId) }

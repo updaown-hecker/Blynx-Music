@@ -102,6 +102,7 @@ data class HiddenList(
         private val LIST = Regex("""\s*(?:,|·|\s\(?feat\.?\s|\s\(?ft\.\s|\s\(?featuring\s)\s*""", RegexOption.IGNORE_CASE)
         private val AMPERSAND = Regex("""\s*&\s*""")
         private val LOOSE = Regex("""\s+(?:x|and|with)\s+""", RegexOption.IGNORE_CASE)
+        private val SPACES = Regex("""\s+""")
 
         /**
          * Every name a credit line could mean, broadest first. A line is cut
@@ -127,6 +128,6 @@ data class HiddenList(
 
         /** Case, spacing and a leading "The" don't make a different artist. */
         fun normalize(name: String): String =
-            name.trim().lowercase(Locale.ROOT).replace(Regex("""\s+"""), " ").removePrefix("the ")
+            name.trim().lowercase(Locale.ROOT).replace(SPACES, " ").removePrefix("the ")
     }
 }

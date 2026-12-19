@@ -7,10 +7,14 @@ import java.text.Normalizer
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -34,21 +38,42 @@ object ArtistGenres {
     /** Every artist with a genre, by [key]. */
     val genres: StateFlow<Map<String, String>> = found.asStateFlow()
     private val learning = AtomicBoolean(false)
+    private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val ready = MutableStateFlow(true)
+    private val initLock = Any()
+    private var generation = 0L
 
+    /**
+     * Reads and prunes the kept genres on [Dispatchers.IO]. After months of use this preference
+     * file is large enough that parsing it synchronously in Application.onCreate was felt.
+     */
     fun init(context: Context) {
         val p = context.getSharedPreferences("artist_genres", Context.MODE_PRIVATE)
-        prefs = p
-        val now = System.currentTimeMillis()
-        val kept = mutableMapOf<String, String>()
-        val stale = mutableListOf<String>()
-        p.all.forEach { (k, v) ->
-            val (at, genre) = (v as? String)?.let(::parse) ?: run { stale += k; return@forEach }
-            val keep = if (genre.isEmpty()) KEEP_MISS_MS else KEEP_FOUND_MS
-            if (now - at >= keep) stale += k else if (genre.isNotEmpty()) kept[k] = genre
+        val gen = synchronized(initLock) {
+            prefs = p
+            ready.value = false
+            ++generation
         }
-        if (stale.isNotEmpty()) p.edit().apply { stale.forEach(::remove) }.apply()
-        found.value = kept
+        ioScope.launch {
+            val now = System.currentTimeMillis()
+            val kept = mutableMapOf<String, String>()
+            val stale = mutableListOf<String>()
+            p.all.forEach { (k, v) ->
+                val (at, genre) = (v as? String)?.let(::parse) ?: run { stale += k; return@forEach }
+                val keep = if (genre.isEmpty()) KEEP_MISS_MS else KEEP_FOUND_MS
+                if (now - at >= keep) stale += k else if (genre.isNotEmpty()) kept[k] = genre
+            }
+            if (stale.isNotEmpty()) p.edit().apply { stale.forEach(::remove) }.apply()
+            synchronized(initLock) {
+                if (gen != generation) return@launch
+                // A lookup that finished while the file was loading is newer than the file.
+                found.value = kept + found.value
+                ready.value = true
+            }
+        }
     }
+
+    suspend fun awaitReady() { ready.first { it } }
 
     /** The genre filed for [artist], if it's been looked up and Apple knows it. */
     fun genreOf(artist: String): String? = found.value[key(artist)]
@@ -64,6 +89,7 @@ object ArtistGenres {
         if (!learning.compareAndSet(false, true)) return
         val learned = mutableMapOf<String, String>()
         try {
+            awaitReady()
             withContext(Dispatchers.IO) {
                 var asked = 0
                 val known = found.value

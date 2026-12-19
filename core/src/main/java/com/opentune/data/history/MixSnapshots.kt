@@ -9,6 +9,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -31,18 +32,42 @@ object MixSnapshots {
 
     private val json = Json { ignoreUnknownKeys = true }
     private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val lock = Any()
     private var prefs: SharedPreferences? = null
     private val saved = mapOf(GENRES to MutableStateFlow<Saved?>(null), DISCOVER to MutableStateFlow<Saved?>(null))
     private val shown = mapOf(GENRES to MutableStateFlow<List<DailyMixes.Mix>>(emptyList()), DISCOVER to MutableStateFlow<List<DailyMixes.Mix>>(emptyList()))
+    private val ready = MutableStateFlow(true)
+    /** Per-key revision, so an old disk read can never overwrite newer mixes saved while it was loading. */
+    private val loadVersion = saved.keys.associateWith { 0L }.toMutableMap()
+    private val loadedKeys = mutableSetOf<String>()
 
+    /**
+     * Starts reading the kept mixes on [Dispatchers.IO]. Application start must not wait on
+     * SharedPreferences XML parsing or JSON decoding here: after a day away this cache is at its
+     * largest, and it is only needed once Home asks for it.
+     */
     fun init(context: Context) {
         val p = context.getSharedPreferences("home_mixes", Context.MODE_PRIVATE)
-        prefs = p
-        saved.keys.forEach { key ->
-            val s = p.getString(key, null)?.let { runCatching { json.decodeFromString(Saved.serializer(), it) }.getOrNull() }
-            publish(key, s)
+        val versions = synchronized(lock) {
+            prefs = p
+            loadedKeys.clear()
+            ready.value = false
+            saved.keys.associateWith { key -> (loadVersion.getValue(key) + 1).also { loadVersion[key] = it } }
+        }
+        ioScope.launch {
+            for ((key, version) in versions) {
+                val s = p.getString(key, null)?.let { runCatching { json.decodeFromString(Saved.serializer(), it) }.getOrNull() }
+                synchronized(lock) {
+                    if (loadVersion.getValue(key) == version) publish(key, s)
+                    loadedKeys += key
+                    if (loadedKeys.containsAll(saved.keys)) ready.value = true
+                }
+            }
         }
     }
+
+    /** Waits until [init]'s background read has finished, or a snapshot has been saved for each key. */
+    suspend fun awaitReady() { ready.first { it } }
 
     /** The mixes last made for [key]. */
     fun mixes(key: String): StateFlow<List<DailyMixes.Mix>> = shown.getValue(key).asStateFlow()
@@ -66,8 +91,14 @@ object MixSnapshots {
 
     fun save(key: String, mixes: List<DailyMixes.Mix>, nowMs: Long = System.currentTimeMillis()) {
         val s = Saved(nowMs, mixes.map { SavedMix(it.id, it.title, it.subtitle, it.songs) })
-        publish(key, s)
-        val p = prefs ?: return
+        val p = synchronized(lock) {
+            // Invalidate any read of the old value still in flight; this save is now the truth.
+            loadVersion[key] = loadVersion.getValue(key) + 1
+            publish(key, s)
+            loadedKeys += key
+            if (loadedKeys.containsAll(saved.keys)) ready.value = true
+            prefs
+        } ?: return
         ioScope.launch {
             runCatching { p.edit().putString(key, json.encodeToString(Saved.serializer(), s)).apply() }
         }

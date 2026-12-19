@@ -75,6 +75,7 @@ class OpenTuneApp : Application(), SingletonImageLoader.Factory {
             kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO).launch {
                 com.opentune.data.history.History.awaitReady()
                 com.opentune.data.library.LibraryStore.awaitReady()
+                com.opentune.data.releases.NewReleases.awaitReady()
                 com.opentune.data.Welcome.settle(this@OpenTuneApp)
             }
         }

@@ -49,9 +49,10 @@ class AndroidCloudBackupWorker(context: Context, parameters: WorkerParameters) :
         @OptIn(FlowPreview::class)
         internal fun observeApp(context: Context) {
             val app = context.applicationContext
-            if (AndroidCloudBackup.hasConnection(app)) schedule(app)
             // Live two-way sync when likes, playlists or saved lists change while using the app.
             scope.launch {
+                // Enqueueing WorkManager touches its database; keep it off Application.onCreate's thread.
+                if (AndroidCloudBackup.hasConnection(app)) schedule(app)
                 LibraryStore.awaitReady()
                 merge(
                     LibraryStore.liked.drop(1),

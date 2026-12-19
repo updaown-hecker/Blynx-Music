@@ -6,6 +6,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -38,6 +39,8 @@ class HomePicksTest {
             }
         }
         compose.onNodeWithText("Quick picks").assertExists()
+        // The feed is filtered and arranged on a background lane, never inside composition.
+        compose.waitUntil(5_000) { compose.onAllNodesWithText("Song 1").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("Song 1").assertExists()
         compose.waitForIdle()
         val heading = compose.onNodeWithText("Quick picks").fetchSemanticsNode().boundsInRoot

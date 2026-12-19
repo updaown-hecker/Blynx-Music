@@ -294,6 +294,8 @@ object MusicRepository {
      * welcome. The same songs make Home's seeded mixes ([seeds]).
      */
     private suspend fun seedShelves(): List<HomeShelf> = coroutineScope {
+        // The followed list is read off the main thread at start; never treat it as empty.
+        NewReleases.awaitReady()
         val artists = HomeSeed.artists(NewReleases.followed.value, History.records.value.size)
         val ids = artists.map { it.browseId }
         val now = System.currentTimeMillis()

@@ -19,10 +19,13 @@ import androidx.work.WorkerParameters
 import com.opentune.core.BuildConfig
 import com.opentune.data.DebugLog as Log
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -139,6 +142,7 @@ object UpdateCheck {
      * one the user said "not now" to. Shown as a dot until it's installed.
      */
     val pending: StateFlow<Release?> = _pending.asStateFlow()
+    private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     /** Reads the pending release a past check remembered, at start. */
     fun init(context: Context) {
@@ -146,7 +150,9 @@ object UpdateCheck {
         val known = found(prefs)
         if (known != null && !isNewer(known.version, BuildConfig.VERSION_NAME)) prefs.edit { remove(K_FOUND) }
         _pending.value = known?.takeIf { isNewer(it.version, BuildConfig.VERSION_NAME) }
-        Updater.clearInstalled(context)
+        // Deleting old downloaded APKs touches the filesystem; never do that on the main thread.
+        val app = context.applicationContext
+        ioScope.launch { Updater.clearInstalled(app) }
     }
 
     /**

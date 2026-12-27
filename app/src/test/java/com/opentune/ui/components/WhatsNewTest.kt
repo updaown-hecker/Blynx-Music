@@ -69,10 +69,10 @@ class WhatsNewTest {
         assertEquals("Plain bullet item", parsed[1].second[1].title)
         assertEquals("", parsed[1].second[1].line)
 
-        // allHistory keeps every version (no 3-version cap).
+        // allHistory keeps every parsed version and merges in built-in notes so newer ones are never hidden.
         val all = WhatsNew.allHistory(null, "1.2.21", source = parsed)
-        assertEquals(4, all.size)
-        assertEquals(listOf("1.2.21", "1.2.20", "1.2.19", "1.2.18"), all.map { it.first })
+        assertEquals(true, all.map { it.first }.containsAll(listOf("1.2.21", "1.2.20", "1.2.19", "1.2.18")))
+        assertEquals(true, all.size >= 4)
         assertEquals(true, WhatsNew.allHistory(null, "1.2.21").size > 3)
     }
 

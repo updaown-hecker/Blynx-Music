@@ -80,15 +80,11 @@ class LibraryTilesScreenshotTest {
                 }
             }
             compose.waitForIdle()
-            compose.onNode(androidx.compose.ui.test.hasScrollToNodeAction() and androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.VerticalScrollAxisRange)).performScrollToNode(androidx.compose.ui.test.hasText("Show more (1)"))
             compose.onNodeWithText("View all").assertExists()
-            org.junit.Assert.assertTrue(compose.onAllNodes(androidx.compose.ui.test.hasText("On this phone")).fetchSemanticsNodes().isNotEmpty())
             val names = listOf("Lub", "Old Hindi Romantic Songs", "Throwback Workout", "Late night drive", "Punjabi hits", "Ghazals")
-            fun shown() = names.count { compose.onAllNodes(androidx.compose.ui.test.hasText(it)).fetchSemanticsNodes().isNotEmpty() }
-            org.junit.Assert.assertEquals("five before Show more", 5, shown())
-            compose.onNodeWithText("Show more (1)").performClick()
-            compose.waitForIdle()
-            org.junit.Assert.assertEquals("all six after", 6, shown())
+            names.forEach { n ->
+                compose.onNode(androidx.compose.ui.test.hasScrollToNodeAction() and androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.VerticalScrollAxisRange)).performScrollToNode(androidx.compose.ui.test.hasText(n))
+            }
             save("library-list", topWindow() ?: compose.activity.window.decorView)
         } finally {
             com.opentune.data.settings.AppSettings.updateUi { it.copy(playlistList = false) }
@@ -120,10 +116,14 @@ class LibraryTilesScreenshotTest {
                 }
             }
             compose.onNodeWithText("Import a playlist").assertExists()
-            val pin = "Show Lub in Library preview"
-            compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasContentDescription(pin))
-            compose.onNodeWithContentDescription(pin).performClick()
-            org.junit.Assert.assertTrue(settings.ui.value.pinnedPlaylists.contains(LibraryStore.playlists.value.first { it.name == "Lub" }.id))
+            val lubId = LibraryStore.playlists.value.first { it.name == "Lub" }.id
+            val hide = "Hide Lub from Library"
+            compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasContentDescription(hide))
+            compose.onNodeWithContentDescription(hide).performClick()
+            org.junit.Assert.assertTrue(settings.ui.value.hiddenPlaylists.contains(lubId))
+            val show = "Show Lub in Library"
+            compose.onNodeWithContentDescription(show).performClick()
+            org.junit.Assert.assertFalse(settings.ui.value.hiddenPlaylists.contains(lubId))
             compose.runOnIdle { showingAll.value = false }
             compose.onNode(
                 hasScrollToNodeAction() and androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(

@@ -237,7 +237,7 @@ internal fun StartRoom(
                 }
                 if (invite != null) {
                     Column(Modifier.fillMaxWidth().roomCard(inset = 0.dp).padding(16.dp)) {
-                        FieldLabel("Room code")
+                        FieldLabel("Room")
                         Text(
                             invite.pretty,
                             Modifier.fillMaxWidth().padding(vertical = 10.dp),

@@ -9,6 +9,35 @@ internal enum class GoogleSignInAction {
     COMPLETE,
 }
 
+internal enum class GoogleSignInStage {
+    NONE,
+    VERIFY_DEVICE,
+    HANDING_OFF,
+    COMPLETING,
+}
+
+/**
+ * Pure URL-based status label for the native progress banner. Never reads or modifies page content.
+ */
+internal fun googleSignInStage(url: String?, action: GoogleSignInAction): GoogleSignInStage = when (action) {
+    GoogleSignInAction.OPEN_HANDOVER, GoogleSignInAction.OPEN_MUSIC -> GoogleSignInStage.HANDING_OFF
+    GoogleSignInAction.COMPLETE -> GoogleSignInStage.COMPLETING
+    GoogleSignInAction.WAIT -> {
+        val uri = runCatching { URI(url ?: return GoogleSignInStage.NONE) }.getOrNull() ?: return GoogleSignInStage.NONE
+        val host = uri.host?.lowercase().orEmpty()
+        val path = uri.path.orEmpty().lowercase()
+        when {
+            host == "accounts.google.com" && (path.contains("/challenge") || path.contains("/approval")) ->
+                GoogleSignInStage.VERIFY_DEVICE
+            (host == "youtube.com" || host.endsWith(".youtube.com")) && path.startsWith("/signin") ->
+                GoogleSignInStage.HANDING_OFF
+            host == "myaccount.google.com" || host == "gds.google.com" ->
+                GoogleSignInStage.HANDING_OFF
+            else -> GoogleSignInStage.NONE
+        }
+    }
+}
+
 /**
  * Decides the next step for the embedded YouTube Music Google sign-in WebView.
  *

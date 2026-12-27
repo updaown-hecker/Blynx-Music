@@ -134,4 +134,27 @@ class GoogleSignInPolicyTest {
             ),
         )
     }
+
+    @Test fun mapsUrlsAndActionsToNativeStatusStages() {
+        assertEquals(
+            GoogleSignInStage.VERIFY_DEVICE,
+            googleSignInStage("https://accounts.google.com/v3/signin/challenge/dp", GoogleSignInAction.WAIT),
+        )
+        assertEquals(
+            GoogleSignInStage.HANDING_OFF,
+            googleSignInStage("https://myaccount.google.com/", GoogleSignInAction.OPEN_HANDOVER),
+        )
+        assertEquals(
+            GoogleSignInStage.HANDING_OFF,
+            googleSignInStage("https://www.youtube.com/signin?action_handle_signin=true", GoogleSignInAction.WAIT),
+        )
+        assertEquals(
+            GoogleSignInStage.COMPLETING,
+            googleSignInStage("https://music.youtube.com/", GoogleSignInAction.COMPLETE),
+        )
+        assertEquals(
+            GoogleSignInStage.NONE,
+            googleSignInStage("https://accounts.google.com/ServiceLogin", GoogleSignInAction.WAIT),
+        )
+    }
 }

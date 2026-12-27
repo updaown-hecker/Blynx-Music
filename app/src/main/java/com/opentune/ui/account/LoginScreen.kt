@@ -6,6 +6,7 @@ import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.net.Uri
 import android.graphics.Bitmap
+import android.os.Build
 import android.webkit.CookieManager
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -38,6 +39,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
@@ -158,6 +160,15 @@ private fun GoogleMusicSignInBrowser(
 ) {
     var loading by remember { mutableStateOf(true) }
     var finished by remember { mutableStateOf(false) }
+    var stage by remember { mutableStateOf(GoogleSignInStage.NONE) }
+    val darkTheme = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val webBackground = MaterialTheme.colorScheme.surfaceContainer.toArgb()
+    val statusText = when (stage) {
+        GoogleSignInStage.NONE -> null
+        GoogleSignInStage.VERIFY_DEVICE -> "Confirm on your other device if prompted"
+        GoogleSignInStage.HANDING_OFF -> "Returning to YouTube Music…"
+        GoogleSignInStage.COMPLETING -> "Finishing sign-in…"
+    }
     // Set once the screen has gone: a page that finishes loading after that is ignored.
     val gone = remember { java.util.concurrent.atomic.AtomicBoolean(false) }
     // Some devices (most TVs, and phones with Android System WebView turned off or mid-update)
@@ -192,6 +203,7 @@ private fun GoogleMusicSignInBrowser(
             "Sign-in needs Android System WebView, which isn't working on this device. Update or turn it on in the " +
                 "Play Store, or sign in on your phone and use Link a device to sign this one in."
         } else null,
+        status = statusText,
     ) { webModifier ->
         AndroidView(
             modifier = webModifier,
@@ -205,8 +217,10 @@ private fun GoogleMusicSignInBrowser(
                     loading = false
                 }.getOrNull() ?: return@AndroidView android.view.View(context)
                 view.apply {
+                    setBackgroundColor(webBackground)
                     settings.javaScriptEnabled = true
                     settings.domStorageEnabled = true
+                    if (Build.VERSION.SDK_INT >= 33) settings.isAlgorithmicDarkeningAllowed = darkTheme
                     CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
                     // Some phones are sent back to YouTube's own site (m.youtube.com) or to Google
                     // Account settings (myaccount.google.com) after confirming sign-in on another
@@ -220,13 +234,15 @@ private fun GoogleMusicSignInBrowser(
                         if (gone.get() || left.get() || finished) return
                         val cookie = CookieManager.getInstance().getCookie(MUSIC)
                         val hasSession = cookie != null && AccountStore.hasSession(cookie)
-                        when (decideGoogleSignInAction(
+                        val action = decideGoogleSignInAction(
                             url = url,
                             hasMusicSession = hasSession,
                             cookiesCleared = cookiesCleared.get(),
                             sentToMusic = sentToMusic,
                             sentToHandover = sentToHandover,
-                        )) {
+                        )
+                        stage = googleSignInStage(url, action)
+                        when (action) {
                             GoogleSignInAction.WAIT -> Unit
                             GoogleSignInAction.OPEN_HANDOVER -> {
                                 sentToHandover = true
@@ -261,7 +277,10 @@ private fun GoogleMusicSignInBrowser(
                     }
                     webViewClient = object : WebViewClient() {
                         override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
-                            if (!gone.get()) loading = true
+                            if (!gone.get()) {
+                                loading = true
+                                stage = googleSignInStage(url, GoogleSignInAction.WAIT)
+                            }
                         }
 
                         override fun onPageFinished(view: WebView, url: String?) {
@@ -293,6 +312,12 @@ private fun GoogleMusicSignInBrowser(
                             }
                         }
                     }
+                }
+            },
+            update = { view ->
+                (view as? WebView)?.let {
+                    it.setBackgroundColor(webBackground)
+                    if (Build.VERSION.SDK_INT >= 33) it.settings.isAlgorithmicDarkeningAllowed = darkTheme
                 }
             },
             // Taken down only once it's off the screen: destroying it while still attached,

@@ -1,12 +1,20 @@
 package com.opentune.ui.account
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -15,6 +23,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
@@ -41,6 +50,7 @@ internal fun SignInPage(
     extra: (@Composable (closeHelp: () -> Unit) -> Unit)? = null,
     privacy: String? = null,
     alternateSignIn: (() -> Unit)? = null,
+    status: String? = null,
     web: @Composable (Modifier) -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
@@ -72,7 +82,33 @@ internal fun SignInPage(
                     Text("Sign in with email and password")
                 }
             }
-            Box(Modifier.weight(1f).fillMaxWidth().testTag("sign-in-browser")) {
+            AnimatedVisibility(
+                visible = status != null,
+                enter = fadeIn() + expandVertically(),
+                exit = fadeOut() + shrinkVertically(),
+            ) {
+                Row(
+                    Modifier.fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(scheme.surfaceContainerHigh)
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = brand)
+                    Text(status.orEmpty(), style = MaterialTheme.typography.bodyMedium, color = scheme.onSurface)
+                }
+            }
+            val frameShape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)
+            Box(
+                Modifier.weight(1f)
+                    .fillMaxWidth()
+                    .clip(frameShape)
+                    .border(1.dp, scheme.outlineVariant.copy(alpha = 0.5f), frameShape)
+                    .background(scheme.surfaceContainer)
+                    .testTag("sign-in-browser"),
+            ) {
                 if (unavailable == null) web(Modifier.fillMaxSize())
                 else Box(Modifier.fillMaxSize().background(scheme.surfaceContainer).padding(24.dp), Alignment.Center) {
                     Text(unavailable, Modifier.verticalScroll(rememberScrollState()),

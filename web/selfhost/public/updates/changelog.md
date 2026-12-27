@@ -1,5 +1,8 @@
 # Blynx Music Changelog
 
+## 1.2.28
+- **Polished Google sign-in experience**: Synced the sign-in WebView background and Android 13+ dark mode with Blynx Music's theme to avoid white flashes, rounded the browser frame inside the sign-in screen, and added a native status banner while confirming on another device or returning to YouTube Music.
+
 ## 1.2.27
 - **Fixed Google sign-in getting stuck on Google Account settings**: After confirming sign-in on another device (Google Prompt / 2-step verification), the sign-in browser now detects when Google lands on `myaccount.google.com` or `gds.google.com`, keeps polling past 5 seconds for delayed approvals, and automatically hands the session back to YouTube Music and closes once signed in.
 

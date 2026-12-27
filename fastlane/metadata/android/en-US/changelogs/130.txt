@@ -1,0 +1,1 @@
+- Polished Google sign-in: matches Blynx Music's theme and dark mode (Android 13+) with no white flash, frames the browser with rounded corners, and adds a native status banner during device confirmation and hand-off back to YouTube Music.

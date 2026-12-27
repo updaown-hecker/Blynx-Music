@@ -86,6 +86,9 @@ object WhatsNew {
 
     /** Newest first. Built-in fallback when offline before changelog.md is cached. */
     val NOTES: List<Pair<String, List<Note>>> = listOf(
+        "1.2.28" to listOf(
+            Note(Icons.Rounded.FastForward, "Polished Google sign-in", "The sign-in screen now matches your app theme, frames the browser cleanly, and shows a native status banner while confirming on another device or returning to YouTube Music."),
+        ),
         "1.2.27" to listOf(
             Note(Icons.Rounded.FastForward, "Fixed Google sign-in getting stuck", "After confirming on another device, the sign-in screen now automatically hands off from Google Account settings back to YouTube Music and closes instead of staying open."),
         ),

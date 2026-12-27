@@ -88,6 +88,14 @@ object MusicRepository {
      * arrive here, page by page, while the first is already on screen.
      */
     val homeMore: StateFlow<List<HomeShelf>> = _homeMore.asStateFlow()
+    private val _homeLoadingMore = MutableStateFlow(false)
+    val homeLoadingMore: StateFlow<Boolean> = _homeLoadingMore.asStateFlow()
+    private val _homeHasMore = MutableStateFlow(true)
+    val homeHasMore: StateFlow<Boolean> = _homeHasMore.asStateFlow()
+    @Volatile private var homeNextToken: String? = null
+    @Volatile private var homeLastFirst: List<HomeShelf> = emptyList()
+    @Volatile private var homeFallbackStage = 0
+    private val homeLoadMoreLock = Any()
     private val _seeds = MutableStateFlow<List<HomeSeed.Artist>>(emptyList())
 
     /**
@@ -179,7 +187,11 @@ object MusicRepository {
         // In the exported log, so a Home that looks wrong can be compared with what YouTube sent.
         DebugLog.d("Home", "first page: " + first.joinToString { "${it.title} (${it.items.size}${if (it.personal) ", for the account" else ""})" })
         homeMoreJob?.cancel()
-        homeMoreJob = scope.launch { followHome(first, InnertubeParser.sectionListContinuation(response)) }
+        homeLastFirst = first
+        homeFallbackStage = 0
+        homeNextToken = InnertubeParser.sectionListContinuation(response)
+        _homeHasMore.value = true
+        homeMoreJob = scope.launch { followHome(first, homeNextToken) }
         first
     } }
 
@@ -224,6 +236,7 @@ object MusicRepository {
                 next = InnertubeParser.sectionListContinuation(response)
                 count++
             }
+            homeNextToken = next
         }
         HomeSource.entries.forEach { source ->
             launch {
@@ -233,6 +246,72 @@ object MusicRepository {
         }
     }.also {
         saveHome(SavedHome(first, _homeMore.value))
+    }
+
+    /**
+     * Loads another batch of shelves for Home's infinite scroll.
+     * Uses YouTube Music's continuation token while available, then falls back
+     * to explore/new-releases/charts/moods so scrolling keeps discovering music.
+     */
+    suspend fun loadMoreHome(): Boolean = io {
+        if (!_homeHasMore.value) return@io false
+        val started = synchronized(homeLoadMoreLock) {
+            if (_homeLoadingMore.value) false
+            else {
+                _homeLoadingMore.value = true
+                true
+            }
+        }
+        if (!started) return@io false
+        try {
+            val existingKeys = (homeLastFirst + _homeMore.value).mapTo(HashSet()) { it.dedupeKey() }
+            val newShelves = mutableListOf<HomeShelf>()
+            val token = homeNextToken
+            if (token != null) {
+                val response = try {
+                    Innertube.browseContinuation(token)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    DebugLog.w("MusicRepository", "Home loadMore continuation failed", e)
+                    homeNextToken = null
+                    null
+                }
+                if (response != null) {
+                    newShelves += InnertubeParser.parseHomeContinuation(response)
+                    homeNextToken = InnertubeParser.sectionListContinuation(response)
+                }
+            } else {
+                val stage = homeFallbackStage++
+                val batch = when (stage) {
+                    0 -> shelvesOf("FEmusic_new_releases")
+                    1 -> shelvesOf("FEmusic_explore")
+                    2 -> shelvesOf("FEmusic_charts")
+                    3 -> moodShelves()
+                    else -> {
+                        _homeHasMore.value = false
+                        emptyList()
+                    }
+                }
+                newShelves += batch
+                if (stage >= 3) _homeHasMore.value = false
+            }
+            val unique = newShelves.filter { it.items.isNotEmpty() && existingKeys.add(it.dedupeKey()) }
+            if (unique.isNotEmpty()) {
+                _homeMore.value = _homeMore.value + unique
+                saveHome(SavedHome(homeLastFirst, _homeMore.value))
+                true
+            } else {
+                false
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            DebugLog.w("MusicRepository", "Home loadMore failed", e)
+            false
+        } finally {
+            _homeLoadingMore.value = false
+        }
     }
 
     /** Where Home's extra shelves come from, in the order they're shown. */

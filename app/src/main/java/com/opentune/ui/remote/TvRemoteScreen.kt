@@ -50,10 +50,10 @@ import androidx.compose.material.icons.rounded.Tv
 import androidx.compose.material.icons.rounded.VolumeDown
 import androidx.compose.material.icons.rounded.VolumeOff
 import androidx.compose.material.icons.rounded.VolumeUp
-import androidx.compose.material.icons.rounded.HelpOutline
-import androidx.compose.material3.AlertDialog
+import androidx.compose.material.icons.automirrored.rounded.HelpOutline
 import androidx.compose.material3.CircularProgressIndicator
 import com.opentune.ui.theme.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -163,7 +163,7 @@ private fun TvPicker(vm: TvRemoteViewModel, contentPadding: PaddingValues, onBac
         if (!vm.pair(text)) Pills.error("That isn't a code from the TV companion", context)
     }
     forgetting?.let { tv ->
-        AlertDialog(
+        com.opentune.ui.components.FloatingDialog(
             onDismissRequest = { forgetting = null },
             title = { Text(com.opentune.i18n.Tr.f("Forget {0}?", tv.name)) },
             text = { Text("This phone stops being able to control it until you pair again.") },
@@ -224,7 +224,11 @@ private fun Notice(text: String, isError: Boolean = false, working: Boolean = fa
         if (working) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp).also { Spacer(Modifier.width(12.dp)) }
         Text(text, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium,
             color = if (isError) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurface)
-        if (onDismiss != null) Icon(Icons.Rounded.Close, "Dismiss", Modifier.size(20.dp).clickable(onClick = onDismiss))
+        if (onDismiss != null) {
+            IconButton(onClick = onDismiss, modifier = Modifier.size(44.dp)) {
+                Icon(Icons.Rounded.Close, "Dismiss", Modifier.size(20.dp))
+            }
+        }
     }
 }
 
@@ -294,7 +298,7 @@ internal fun RemotePad(tvName: String, now: RemoteMessage.Now?, send: (RemoteMes
         PageHeader(
             tvName, onBack = onLeave,
             actions = {
-                Icon(Icons.Rounded.HelpOutline, "Gestures", Modifier.size(44.dp).clip(CircleShape).clickable { help = true }.padding(10.dp))
+                Icon(Icons.AutoMirrored.Rounded.HelpOutline, "Gestures", Modifier.size(44.dp).clip(CircleShape).clickable { help = true }.padding(10.dp))
                 Icon(Icons.Rounded.Tune, "Remote settings", Modifier.size(44.dp).clip(CircleShape).clickable { options = true }.padding(10.dp))
             },
         )
@@ -516,7 +520,7 @@ private fun BottomBar(send: (RemoteMessage) -> Unit, playing: Boolean, onKeyboar
 @Composable
 internal fun TypeToTv(onSend: (String) -> Unit, onDismiss: () -> Unit) {
     var text by remember { mutableStateOf("") }
-    AlertDialog(
+    com.opentune.ui.components.FloatingDialog(
         onDismissRequest = onDismiss,
         title = { Text("Search on the TV") },
         text = {
@@ -533,7 +537,7 @@ internal fun TypeToTv(onSend: (String) -> Unit, onDismiss: () -> Unit) {
 @Composable
 private fun RemoteOptions(onDismiss: () -> Unit) {
     val ui by AppSettings.ui.collectAsState()
-    AlertDialog(
+    com.opentune.ui.components.FloatingDialog(
         onDismissRequest = onDismiss,
         title = { Text("Remote settings") },
         text = {
@@ -567,7 +571,7 @@ private fun OptionSwitch(title: String, detail: String, on: Boolean, onChange: (
 
 @Composable
 private fun GestureHelp(onDismiss: () -> Unit) {
-    AlertDialog(
+    com.opentune.ui.components.FloatingDialog(
         onDismissRequest = onDismiss,
         title = { Text("Trackpad gestures") },
         text = {

@@ -151,7 +151,8 @@ fun NavRail(
                             scaleX = 1f - 0.08f * stretch
                         }
                         .clip(LENS_SHAPE)
-                        .background(Brush.verticalGradient(listOf(ink.lensTop, ink.lensBottom)))
+                        .glass(LENS_SHAPE, tint = ink.lensTop.let { if (it.alpha >= 1f) it.copy(alpha = 0.22f) else it }, touchResponse = false, swell = false)
+                        .background(Brush.verticalGradient(listOf(ink.lensTop.copy(alpha = ink.lensTop.alpha * 0.55f), ink.lensBottom.copy(alpha = ink.lensBottom.alpha * 0.4f))))
                         .border(1.dp, Brush.verticalGradient(listOf(ink.rimTop, ink.rimBottom)), LENS_SHAPE),
                 )
                 Column(Modifier.fillMaxWidth()) {
@@ -183,8 +184,9 @@ fun PlayerPaneFrame(modifier: Modifier = Modifier, width: Dp = PANE_WIDTH, conte
             .padding(vertical = 8.dp, horizontal = SIDE_MARGIN)
             .width(width)
             .shadow(18.dp, shape, clip = false, ambientColor = Color.Black.copy(alpha = 0.35f), spotColor = Color.Black.copy(alpha = 0.45f))
-            .clip(shape)
-            .background(MaterialTheme.colorScheme.surfaceContainer),
+            .glass(shape, tint = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.88f), touchResponse = false, swell = false)
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f), shape)
+            .clip(shape),
     ) { content() }
 }
 

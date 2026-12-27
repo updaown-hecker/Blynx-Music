@@ -294,7 +294,7 @@ private fun DiscordTokenDialog(onDismiss: () -> Unit, onSignedIn: () -> Unit) {
     var error by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    androidx.compose.material3.AlertDialog(
+    com.opentune.ui.components.FloatingDialog(
         onDismissRequest = onDismiss,
         title = { com.opentune.ui.theme.Text("Sign in with a token") },
         text = {

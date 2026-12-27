@@ -1,0 +1,5 @@
+- Frosted glass active tab pill on dock and tablet rail with elastic caterpillar stretch animation on tap.
+- Library playlists now wrap in a responsive multi-row grid with eye show/hide toggles and a pencil edit mode (drag or arrow reorder) synced between Library, Show all, and backups.
+- Home now supports infinite scroll loading more shelves near the bottom.
+- Friendlier Listen Together screen with grouped Host/Join cards and one-tap Paste.
+- Better tablet layout (full width + ambient liquid glass backdrop behind the vertical nav rail) and UI consistency fixes (What's New merge, 44dp tap targets, FloatingDialog, themed Text/Icon).

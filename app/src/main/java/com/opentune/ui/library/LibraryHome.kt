@@ -11,9 +11,18 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.material.icons.rounded.PushPin
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.zIndex
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -186,22 +195,37 @@ internal val LIKED_SEED = Color(0xFF8C6AF0)
 /** YouTube Music's Liked Music playlist, by its browse id ("VLLM") or playlist id ("LM"). */
 internal fun isYouTubeLikes(browseId: String?): Boolean = browseId == "VLLM" || browseId == "LM"
 
-/** Pinning playlists to the top of Library. */
-internal object LibraryPins {
-    fun pinned(key: String) = key in AppSettings.ui.value.pinnedPlaylists
-    /** As many as the row on Library shows. */
-    const val MAX = 5
+/** Shared visibility and order preferences for Library and Show all (synced with AppSettings backups). */
+internal object LibraryPlaylistPrefs {
+    fun isHidden(key: String) = key in AppSettings.ui.value.hiddenPlaylists
 
-    fun toggle(key: String) {
-        val pins = AppSettings.ui.value.pinnedPlaylists
-        if (key !in pins && pins.size >= MAX) {
-            com.opentune.data.Pills.info(com.opentune.i18n.Tr.f("Up to {0} playlists can be pinned. Unpin one first", MAX))
-            return
-        }
+    fun toggleHidden(key: String) {
         AppSettings.updateUi { ui ->
-            ui.copy(pinnedPlaylists = if (key in ui.pinnedPlaylists) ui.pinnedPlaylists - key else ui.pinnedPlaylists + key)
+            ui.copy(hiddenPlaylists = if (key in ui.hiddenPlaylists) ui.hiddenPlaylists - key else ui.hiddenPlaylists + key)
         }
     }
+
+    fun <T> applyOrder(rows: List<T>, customOrder: List<String>, key: (T) -> String): List<T> {
+        if (customOrder.isEmpty()) return rows
+        val rank = customOrder.withIndex().associate { (idx, k) -> k to idx }
+        return rows.sortedWith(compareBy { rank[key(it)] ?: Int.MAX_VALUE })
+    }
+
+    fun move(allKeys: List<String>, fromIndex: Int, toIndex: Int) {
+        if (fromIndex !in allKeys.indices || toIndex !in allKeys.indices || fromIndex == toIndex) return
+        val next = allKeys.toMutableList()
+        val moved = next.removeAt(fromIndex)
+        next.add(toIndex, moved)
+        AppSettings.updateUi { ui -> ui.copy(playlistOrder = next) }
+    }
+}
+
+/** Kept for compatibility; now toggles visibility in Library instead of pinning to a preview cap. */
+internal object LibraryPins {
+    fun pinned(key: String) = !LibraryPlaylistPrefs.isHidden(key)
+    const val MAX = 5
+
+    fun toggle(key: String) = LibraryPlaylistPrefs.toggleHidden(key)
 }
 
 /** Wide enough that two and a bit show across a phone, as in the other music apps. */
@@ -335,12 +359,16 @@ fun LibraryScreen(contentPadding: PaddingValues, actions: SongActions, nav: Libr
     val rows = rememberPlaylistRows(nav)
     // In the list, which sources show all their playlists rather than the first few.
     val openGroups = remember { androidx.compose.runtime.mutableStateMapOf<String, Boolean>() }
-    // The pinned ones, then the most played; Show all has the rest. Spotify's have their own
-    // page (the Spotify row above), so they show here only when pinned.
-    val shownRows = remember(rows, libraryUi.pinnedPlaylists) { rows.filter { it.source != "Spotify" || it.pin in libraryUi.pinnedPlaylists } }
-    val top = remember(shownRows, libraryUi.pinnedPlaylists) {
-        val pinned = shownRows.filter { it.pin in libraryUi.pinnedPlaylists }
-        (pinned + shownRows.filter { it !in pinned }.sortedByDescending { it.plays }).take(5)
+    var editingPlaylists by remember { mutableStateOf(false) }
+    val hiddenKeys = libraryUi.hiddenPlaylists
+    val customOrder = libraryUi.playlistOrder
+    // Spotify playlists stay on the Spotify page unless explicitly made visible via playlistOrder/pinned.
+    val orderedRows = remember(rows, hiddenKeys, customOrder) {
+        val base = rows.filter { it.source != "Spotify" || it.pin in libraryUi.pinnedPlaylists }
+        LibraryPlaylistPrefs.applyOrder(base, customOrder) { it.pin }
+    }
+    val visibleRows = remember(orderedRows, hiddenKeys, editingPlaylists) {
+        if (editingPlaylists) orderedRows else orderedRows.filterNot { it.pin in hiddenKeys }
     }
 
     val page: @Composable () -> Unit = { LazyColumn(state = listState, contentPadding = contentPadding, modifier = Modifier.fillMaxSize()) {
@@ -407,38 +435,60 @@ fun LibraryScreen(contentPadding: PaddingValues, actions: SongActions, nav: Libr
                             else Icon(Icons.Rounded.Refresh, "Refresh YouTube Music playlists", Modifier.size(20.dp))
                         }
                     }
+                    IconButton(onClick = { editingPlaylists = !editingPlaylists }) {
+                        Icon(
+                            if (editingPlaylists) Icons.Rounded.Check else Icons.Rounded.Edit,
+                            if (editingPlaylists) "Done editing playlists" else "Edit playlists",
+                            tint = if (editingPlaylists) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
                     TextButton(onClick = nav.allPlaylists) { Text(if (libraryUi.playlistList) "View all" else "Show all", fontWeight = FontWeight.SemiBold) }
                 }
             })
         }
+        if (editingPlaylists) {
+            item(key = "playlist-edit-hint") {
+                Text(
+                    "Hold and drag or use arrows to reorder. Tap the eye to show or hide.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
+                )
+            }
+        }
         if (libraryUi.playlistList) {
             item(key = "playlist-new") { ActionLine(Icons.Rounded.Add, "New playlist", if (signedIn) "Here and on YouTube Music" else "On this phone") { naming = true } }
-            playlistGroups(shownRows, libraryUi.pinnedPlaylists).forEach { (group, inGroup) ->
-                item(key = "group:$group") { GroupLabel(group) }
-                val open = group == PINNED || openGroups[group] == true
-                val visible = if (open) inGroup else inGroup.take(LIST_FOLD)
-                items(visible, key = { "$group:${it.key}" }) { row -> PlaylistLine(row, Modifier.animateItem()) }
-                if (group != PINNED && inGroup.size > LIST_FOLD) item(key = "fold:$group") {
-                    TextButton(onClick = { openGroups[group] = !open }, modifier = Modifier.fillMaxWidth()) {
-                        Text(if (open) "Show less" else com.opentune.i18n.Tr.f("Show more ({0})", inGroup.size - LIST_FOLD))
-                    }
-                }
+            val allKeys = orderedRows.map { it.pin }
+            itemsIndexed(visibleRows, key = { _, it -> "list:${it.key}" }) { idx, row ->
+                PlaylistLine(
+                    row,
+                    Modifier.animateItem(),
+                    showEye = editingPlaylists,
+                    editing = editingPlaylists,
+                    canMovePrev = idx > 0,
+                    canMoveNext = idx < visibleRows.lastIndex,
+                    onMovePrev = {
+                        val from = allKeys.indexOf(row.pin)
+                        if (from > 0) LibraryPlaylistPrefs.move(allKeys, from, from - 1)
+                    },
+                    onMoveNext = {
+                        val from = allKeys.indexOf(row.pin)
+                        if (from in 0 until allKeys.lastIndex) LibraryPlaylistPrefs.move(allKeys, from, from + 1)
+                    },
+                )
             }
-        } else item(key = "playlist-tiles") {
-            LazyRow(
-                contentPadding = PaddingValues(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-            ) {
-                items(top.filter { it.pin in libraryUi.pinnedPlaylists }, key = { it.key }) { row ->
-                    PlaylistTile(row, Modifier.width(TILE_WIDTH).animateItem())
-                }
-                item(key = "new") { NewPlaylistTile(signedIn, { naming = true }, Modifier.width(TILE_WIDTH)) }
-                item(key = "liked") { LikedTile(liked.size, nav.liked, Modifier.width(TILE_WIDTH)) }
-                items(top.filterNot { it.pin in libraryUi.pinnedPlaylists }, key = { it.key }) { row ->
-                    PlaylistTile(row, Modifier.width(TILE_WIDTH).animateItem())
-                }
-            }
+        } else item(key = "playlist-grid") {
+            val allKeys = remember(orderedRows) { orderedRows.map { it.pin } }
+            ResponsivePlaylistGrid(
+                rows = visibleRows,
+                allKeys = allKeys,
+                editing = editingPlaylists,
+                signedIn = signedIn,
+                likedCount = liked.size,
+                onNewPlaylist = { naming = true },
+                onLiked = nav.liked,
+            )
         }
         item(key = "smart-playlists") { SmartPlaylistsRow(nav.smart, nav.newSmart, TILE_WIDTH) }
     } }
@@ -475,12 +525,16 @@ fun AllPlaylistsScreen(
 ) {
     val liked by LibraryStore.liked.collectAsState()
     val signedIn by AccountStore.signedIn.collectAsState()
-    val pinned = AppSettings.ui.collectAsState().value.pinnedPlaylists
+    val uiSettings by AppSettings.ui.collectAsState()
+    val pinned = uiSettings.pinnedPlaylists
+    val hiddenKeys = uiSettings.hiddenPlaylists
+    val customOrder = uiSettings.playlistOrder
     var order by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(PlaylistOrder.LIBRARY) }
     var sorting by remember { mutableStateOf(false) }
+    var editing by remember { mutableStateOf(false) }
     var naming by remember { mutableStateOf(false) }
     if (naming) NewPlaylistDialog(signedIn, onDismiss = { naming = false }) { name, privacy -> naming = false; nav.playlist(LibraryStore.createPlaylist(name, privacy = privacy)) }
-    // The Spotify page: Spotify's playlists. Show all: the rest, and a Spotify one only when pinned.
+    // The Spotify page: Spotify's playlists. Show all: the rest, synced with Library's order & visibility.
     val rows = rememberPlaylistRows(nav).filter { if (spotify) it.source == "Spotify" else it.source != "Spotify" || it.pin in pinned }
     val spotifyOn by com.opentune.ui.spotify.SpotifyConnection.connected.collectAsState()
     // Show all brings the account's YouTube Music playlists up to date as it opens, behind what's
@@ -512,10 +566,14 @@ fun AllPlaylistsScreen(
             com.opentune.ui.spotify.SpotifyConnection.checkPlaylists()
         }
     }
-    val shown = remember(rows, order, pinned) {
-        val top = rows.filter { it.pin in pinned }
-        top + order.sort(rows.filter { it !in top })
+    val orderedRows = remember(rows, order, customOrder) {
+        if (order == PlaylistOrder.LIBRARY) LibraryPlaylistPrefs.applyOrder(rows, customOrder) { it.pin }
+        else order.sort(rows)
     }
+    val shown = remember(orderedRows, hiddenKeys, editing, spotify) {
+        if (spotify || editing) orderedRows else orderedRows
+    }
+    val allKeys = remember(orderedRows) { orderedRows.map { it.pin } }
     val asList = AppSettings.ui.collectAsState().value.playlistList
     val full = androidx.compose.foundation.lazy.grid.GridItemSpan(if (asList) 1 else 2)
     val grid = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
@@ -549,11 +607,20 @@ fun AllPlaylistsScreen(
         ) {
             item(key = "header", span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
                 PageHeader(if (spotify) "Spotify" else com.opentune.ui.theme.tr("Playlists"), onBack = onBack, actions = {
-                    // Sorting and the account in one glass pill, as on Library.
+                    // Edit, sorting, and the account in one glass pill, as on Library.
                     Row(
                         Modifier.height(54.dp).glass(androidx.compose.foundation.shape.CircleShape).padding(horizontal = 5.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
+                        if (!spotify) {
+                            IconButton(onClick = { editing = !editing; if (editing) order = PlaylistOrder.LIBRARY }) {
+                                Icon(
+                                    if (editing) Icons.Rounded.Check else Icons.Rounded.Edit,
+                                    if (editing) "Done editing playlists" else "Edit playlists",
+                                    tint = if (editing) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                                )
+                            }
+                        }
                         Box {
                             IconButton(onClick = { sorting = true }) { Icon(Icons.AutoMirrored.Filled.Sort, "Sort playlists") }
                             androidx.compose.material3.DropdownMenu(sorting, { sorting = false }, shape = RoundedCornerShape(20.dp)) {
@@ -617,6 +684,14 @@ fun AllPlaylistsScreen(
                     }
                 }
             }
+            if (!spotify && editing) item(key = "edit-hint", span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
+                Text(
+                    "Use arrows to reorder and tap the eye to show or hide in Library.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = if (asList) 16.dp else 6.dp, vertical = 2.dp),
+                )
+            }
             if (spotify) {
                 if (shown.isEmpty()) item(key = "spotify-empty", span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
                     Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -634,11 +709,47 @@ fun AllPlaylistsScreen(
             } else if (asList) {
                 item(key = "new") { ActionLine(Icons.Rounded.Add, "New playlist", if (signedIn) "Here and on YouTube Music" else "On this phone") { naming = true } }
                 item(key = "liked") { ActionLine(Icons.Rounded.Favorite, "Liked songs", com.opentune.i18n.Tr.f("{0} songs", liked.size), onClick = nav.liked) }
-                items(shown.size, key = { shown[it].key }) { i -> PlaylistLine(shown[i], Modifier.animateItem(), showPin = true) }
+                items(shown.size, key = { shown[it].key }) { i ->
+                    val row = shown[i]
+                    PlaylistLine(
+                        row,
+                        Modifier.animateItem(),
+                        showEye = true,
+                        editing = editing,
+                        canMovePrev = i > 0,
+                        canMoveNext = i < shown.lastIndex,
+                        onMovePrev = {
+                            val from = allKeys.indexOf(row.pin)
+                            if (from > 0) LibraryPlaylistPrefs.move(allKeys, from, from - 1)
+                        },
+                        onMoveNext = {
+                            val from = allKeys.indexOf(row.pin)
+                            if (from in 0 until allKeys.lastIndex) LibraryPlaylistPrefs.move(allKeys, from, from + 1)
+                        },
+                    )
+                }
             } else {
                 item(key = "new") { NewPlaylistTile(signedIn, { naming = true }) }
                 item(key = "liked") { LikedTile(liked.size, nav.liked) }
-                items(shown.size, key = { shown[it].key }) { i -> PlaylistTile(shown[i], Modifier.animateItem(), showPin = true) }
+                items(shown.size, key = { shown[it].key }) { i ->
+                    val row = shown[i]
+                    PlaylistTile(
+                        row,
+                        Modifier.animateItem(),
+                        showEye = true,
+                        editing = editing,
+                        canMovePrev = i > 0,
+                        canMoveNext = i < shown.lastIndex,
+                        onMovePrev = {
+                            val from = allKeys.indexOf(row.pin)
+                            if (from > 0) LibraryPlaylistPrefs.move(allKeys, from, from - 1)
+                        },
+                        onMoveNext = {
+                            val from = allKeys.indexOf(row.pin)
+                            if (from in 0 until allKeys.lastIndex) LibraryPlaylistPrefs.move(allKeys, from, from + 1)
+                        },
+                    )
+                }
             }
         }
     }
@@ -775,13 +886,151 @@ private fun PlaylistRow(
     }
 }
 
-/** A playlist as a line of the list: cover, name, where it's from; held down, it can be pinned. */
+/** Responsive multi-row playlist grid for Library that adapts columns to screen width and supports drag reorder in edit mode. */
 @Composable
-private fun PlaylistLine(row: LibraryPlaylistRow, modifier: Modifier = Modifier, showPin: Boolean = false) {
-    PinnableRow(row.pin, row.title, modifier, if (showPin) Alignment.CenterEnd else null) { onLongClick ->
+private fun ResponsivePlaylistGrid(
+    rows: List<LibraryPlaylistRow>,
+    allKeys: List<String>,
+    editing: Boolean,
+    signedIn: Boolean,
+    likedCount: Int,
+    onNewPlaylist: () -> Unit,
+    onLiked: () -> Unit,
+) {
+    val gap = 12.dp
+    var dragIndex by remember { mutableStateOf<Int?>(null) }
+    var dragOffsetX by remember { mutableStateOf(0f) }
+    var dragOffsetY by remember { mutableStateOf(0f) }
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
+        val cols = ((maxWidth + gap) / 160.dp).toInt().coerceIn(2, 6)
+        val tileWidth = (maxWidth - gap * (cols - 1)) / cols
+        val cellW = with(density) { (tileWidth + gap).toPx() }
+        val cellH = with(density) { (tileWidth + 58.dp).toPx() }
+        val totalSlots = 2 + rows.size
+        val numRows = (totalSlots + cols - 1) / cols
+        Column(verticalArrangement = Arrangement.spacedBy(gap)) {
+            for (r in 0 until numRows) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
+                    for (c in 0 until cols) {
+                        val slot = r * cols + c
+                        when {
+                            slot == 0 -> NewPlaylistTile(signedIn, onNewPlaylist, Modifier.width(tileWidth))
+                            slot == 1 -> LikedTile(likedCount, onLiked, Modifier.width(tileWidth))
+                            slot < totalSlots -> {
+                                val idx = slot - 2
+                                val row = rows[idx]
+                                val isDragging = dragIndex == idx
+                                val dragModifier = if (editing) {
+                                    Modifier
+                                        .zIndex(if (isDragging) 1f else 0f)
+                                        .graphicsLayer {
+                                            if (isDragging) {
+                                                translationX = dragOffsetX
+                                                translationY = dragOffsetY
+                                                scaleX = 1.04f
+                                                scaleY = 1.04f
+                                            }
+                                        }
+                                        .pointerInput(row.pin, editing, rows.size, cols, cellW, cellH) {
+                                            detectDragGesturesAfterLongPress(
+                                                onDragStart = {
+                                                    dragIndex = idx
+                                                    dragOffsetX = 0f
+                                                    dragOffsetY = 0f
+                                                },
+                                                onDragEnd = {
+                                                    dragIndex = null
+                                                    dragOffsetX = 0f
+                                                    dragOffsetY = 0f
+                                                },
+                                                onDragCancel = {
+                                                    dragIndex = null
+                                                    dragOffsetX = 0f
+                                                    dragOffsetY = 0f
+                                                },
+                                                onDrag = { change, amount ->
+                                                    change.consume()
+                                                    dragOffsetX += amount.x
+                                                    dragOffsetY += amount.y
+                                                    val cur = dragIndex ?: return@detectDragGesturesAfterLongPress
+                                                    val curSlot = cur + 2
+                                                    val dCol = (dragOffsetX / cellW).toInt()
+                                                    val dRow = (dragOffsetY / cellH).toInt()
+                                                    val targetSlot = (curSlot + dCol + dRow * cols).coerceIn(2, 1 + rows.size)
+                                                    val targetIdx = targetSlot - 2
+                                                    if (targetIdx != cur) {
+                                                        val from = allKeys.indexOf(rows[cur].pin)
+                                                        val to = allKeys.indexOf(rows[targetIdx].pin)
+                                                        if (from >= 0 && to >= 0) {
+                                                            LibraryPlaylistPrefs.move(allKeys, from, to)
+                                                        }
+                                                        dragIndex = targetIdx
+                                                        dragOffsetX -= (targetSlot % cols - curSlot % cols) * cellW
+                                                        dragOffsetY -= (targetSlot / cols - curSlot / cols) * cellH
+                                                    }
+                                                },
+                                            )
+                                        }
+                                } else Modifier
+                                PlaylistTile(
+                                    row,
+                                    Modifier.width(tileWidth).then(dragModifier),
+                                    showEye = editing,
+                                    editing = editing,
+                                    canMovePrev = idx > 0,
+                                    canMoveNext = idx < rows.lastIndex,
+                                    onMovePrev = {
+                                        val from = allKeys.indexOf(row.pin)
+                                        if (from > 0) LibraryPlaylistPrefs.move(allKeys, from, from - 1)
+                                    },
+                                    onMoveNext = {
+                                        val from = allKeys.indexOf(row.pin)
+                                        if (from in 0 until allKeys.lastIndex) LibraryPlaylistPrefs.move(allKeys, from, from + 1)
+                                    },
+                                )
+                            }
+                            else -> Spacer(Modifier.width(tileWidth))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** A playlist as a line of the list: cover, name, where it's from; held down, it can be hidden or shown. */
+@Composable
+private fun PlaylistLine(
+    row: LibraryPlaylistRow,
+    modifier: Modifier = Modifier,
+    showEye: Boolean = false,
+    editing: Boolean = false,
+    canMovePrev: Boolean = false,
+    canMoveNext: Boolean = false,
+    onMovePrev: (() -> Unit)? = null,
+    onMoveNext: (() -> Unit)? = null,
+) {
+    val hidden = AppSettings.ui.collectAsState().value.hiddenPlaylists.contains(row.pin)
+    val endPad = when {
+        editing -> 112.dp
+        showEye -> 44.dp
+        else -> 0.dp
+    }
+    PinnableRow(
+        pin = row.pin,
+        title = row.title,
+        modifier = modifier.graphicsLayer { alpha = if (hidden) 0.5f else 1f },
+        eyeButtonAlignment = if (showEye) Alignment.CenterEnd else null,
+        editing = editing,
+        canMovePrev = canMovePrev,
+        canMoveNext = canMoveNext,
+        onMovePrev = onMovePrev,
+        onMoveNext = onMoveNext,
+    ) { onLongClick ->
         PlaylistRow(
             row.url, row.title, row.subtitle, row.onClick,
-            modifier = if (showPin) Modifier.padding(end = 40.dp) else Modifier,
+            modifier = Modifier.padding(end = endPad),
             from = row.source.takeIf { it == "Spotify" },
             onLongClick = onLongClick,
             cover = if (row.local != null && row.url == null) ({
@@ -830,10 +1079,31 @@ private const val PINNED = "Pinned"
 /** How many of a source's playlists the list shows before "Show more". */
 private const val LIST_FOLD = 5
 
-/** A playlist as a tile, for the sideways rows; held down, it can be pinned. */
+/** A playlist as a tile, for the grid; held down or in edit mode, it can be shown/hidden and reordered. */
 @Composable
-private fun PlaylistTile(row: LibraryPlaylistRow, modifier: Modifier = Modifier, showPin: Boolean = false) {
-    PinnableRow(row.pin, row.title, modifier, if (showPin) Alignment.TopEnd else null) { onLongClick ->
+private fun PlaylistTile(
+    row: LibraryPlaylistRow,
+    modifier: Modifier = Modifier,
+    showEye: Boolean = false,
+    editing: Boolean = false,
+    canMovePrev: Boolean = false,
+    canMoveNext: Boolean = false,
+    onMovePrev: (() -> Unit)? = null,
+    onMoveNext: (() -> Unit)? = null,
+) {
+    val hidden = AppSettings.ui.collectAsState().value.hiddenPlaylists.contains(row.pin)
+    PinnableRow(
+        pin = row.pin,
+        title = row.title,
+        modifier = modifier.graphicsLayer { alpha = if (hidden) 0.52f else 1f },
+        eyeButtonAlignment = if (showEye) Alignment.TopEnd else null,
+        editing = editing,
+        canMovePrev = canMovePrev,
+        canMoveNext = canMoveNext,
+        onMovePrev = onMovePrev,
+        onMoveNext = onMoveNext,
+        tileMode = true,
+    ) { onLongClick ->
         Column(Modifier.clip(MaterialTheme.shapes.large).then(Modifier.menuClickable(onClick = row.onClick, onLongClick = onLongClick)).padding(6.dp)) {
             if (row.local != null && row.url == null) com.opentune.ui.components.PlaylistCover(row.title,
                 row.local.songs.map { it.thumbnailUrl }, Modifier.fillMaxWidth().aspectRatio(1f))
@@ -843,39 +1113,92 @@ private fun PlaylistTile(row: LibraryPlaylistRow, modifier: Modifier = Modifier,
     }
 }
 
-/** [content] with a long press that offers to pin playlist [pin] to the top of Library, or unpin it. */
+/** [content] with a long press / eye button that toggles visibility in Library, and optional reorder controls in edit mode. */
 @Composable
 private fun PinnableRow(
     pin: String,
     title: String,
     modifier: Modifier = Modifier,
-    pinButtonAlignment: Alignment? = null,
+    eyeButtonAlignment: Alignment? = null,
+    editing: Boolean = false,
+    canMovePrev: Boolean = false,
+    canMoveNext: Boolean = false,
+    onMovePrev: (() -> Unit)? = null,
+    onMoveNext: (() -> Unit)? = null,
+    tileMode: Boolean = false,
     content: @Composable (onLongClick: () -> Unit) -> Unit,
 ) {
     var menu by remember { mutableStateOf(false) }
-    val pinned = AppSettings.ui.collectAsState().value.pinnedPlaylists.contains(pin)
+    val hidden = AppSettings.ui.collectAsState().value.hiddenPlaylists.contains(pin)
     Box(modifier) {
-        content { menu = true }
-        val label = if (pinned) "Remove from Library preview" else "Show in Library preview"
-        if (pinButtonAlignment != null) {
-            IconButton(
-                onClick = { LibraryPins.toggle(pin) },
-                modifier = Modifier.align(pinButtonAlignment).padding(8.dp)
+        content { if (!editing) menu = true }
+        val label = if (hidden) "Show in Library" else "Hide from Library"
+        if (eyeButtonAlignment != null) {
+            if (editing && !tileMode) {
+                Row(
+                    Modifier.align(eyeButtonAlignment).padding(end = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (onMovePrev != null) {
+                        IconButton(onClick = onMovePrev, enabled = canMovePrev, modifier = Modifier.size(34.dp)) {
+                            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, "Move earlier", Modifier.size(20.dp))
+                        }
+                    }
+                    if (onMoveNext != null) {
+                        IconButton(onClick = onMoveNext, enabled = canMoveNext, modifier = Modifier.size(34.dp)) {
+                            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, "Move later", Modifier.size(20.dp))
+                        }
+                    }
+                    IconButton(onClick = { LibraryPlaylistPrefs.toggleHidden(pin) }, modifier = Modifier.size(36.dp)) {
+                        Icon(
+                            if (hidden) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                            com.opentune.i18n.Tr.f(if (hidden) "Show {0} in Library" else "Hide {0} from Library", title),
+                            tint = if (hidden) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                }
+            } else {
+                IconButton(
+                    onClick = { LibraryPlaylistPrefs.toggleHidden(pin) },
+                    modifier = Modifier.align(eyeButtonAlignment).padding(8.dp)
+                        .size(34.dp)
+                        .clip(androidx.compose.foundation.shape.CircleShape)
+                        .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.92f)),
+                ) {
+                    Icon(
+                        if (hidden) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                        com.opentune.i18n.Tr.f(if (hidden) "Show {0} in Library" else "Hide {0} from Library", title),
+                        tint = if (hidden) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+            }
+        }
+        if (editing && tileMode && (onMovePrev != null || onMoveNext != null)) {
+            Row(
+                Modifier.align(Alignment.TopStart).padding(8.dp)
                     .clip(androidx.compose.foundation.shape.CircleShape)
-                    .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.92f)),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(
-                    Icons.Rounded.PushPin,
-                    com.opentune.i18n.Tr.f(if (pinned) "Remove {0} from Library preview" else "Show {0} in Library preview", title),
-                    tint = if (pinned) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                if (onMovePrev != null) {
+                    IconButton(onClick = onMovePrev, enabled = canMovePrev, modifier = Modifier.size(30.dp)) {
+                        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, "Move earlier", Modifier.size(18.dp))
+                    }
+                }
+                if (onMoveNext != null) {
+                    IconButton(onClick = onMoveNext, enabled = canMoveNext, modifier = Modifier.size(30.dp)) {
+                        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, "Move later", Modifier.size(18.dp))
+                    }
+                }
             }
         }
         androidx.compose.material3.DropdownMenu(menu, { menu = false }, shape = RoundedCornerShape(20.dp)) {
             androidx.compose.material3.DropdownMenuItem(
                 text = { Text(label) },
-                leadingIcon = { Icon(Icons.Rounded.PushPin, null) },
-                onClick = { menu = false; LibraryPins.toggle(pin) },
+                leadingIcon = { Icon(if (hidden) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff, null) },
+                onClick = { menu = false; LibraryPlaylistPrefs.toggleHidden(pin) },
             )
         }
     }
@@ -1884,7 +2207,7 @@ private fun LocalListMoreSheet(
 ) {
     val context = LocalContext.current
     val spotify = playlist.spotifyId != null
-    val pinned = AppSettings.ui.collectAsState().value.pinnedPlaylists.contains(playlist.id)
+    val hidden = AppSettings.ui.collectAsState().value.hiddenPlaylists.contains(playlist.id)
     com.opentune.ui.components.FloatingCard(
         onDismiss = onDismiss,
         contentPadding = PaddingValues(0.dp),
@@ -1930,7 +2253,7 @@ private fun LocalListMoreSheet(
             if (privacyTap != null) {
                 com.opentune.ui.components.MenuRow((playlist.privacy ?: com.opentune.data.model.PlaylistPrivacy.PRIVATE).icon, (playlist.privacy ?: com.opentune.data.model.PlaylistPrivacy.PRIVATE).meaning) { close(); privacyTap() }
             }
-            com.opentune.ui.components.MenuRow(Icons.Rounded.PushPin, if (pinned) "Unpin from Library" else "Pin to the top of Library") { close(); LibraryPins.toggle(playlist.id) }
+            com.opentune.ui.components.MenuRow(if (hidden) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff, if (hidden) "Show in Library" else "Hide from Library") { close(); LibraryPlaylistPrefs.toggleHidden(playlist.id) }
             if (!spotify) com.opentune.ui.components.MenuRow(Icons.Rounded.DeleteOutline, "Delete") { close(); onDelete() }
             Spacer(Modifier.height(8.dp))
         }

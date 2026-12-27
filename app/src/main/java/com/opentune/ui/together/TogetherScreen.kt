@@ -162,9 +162,9 @@ fun TogetherScreen(contentPadding: PaddingValues, code: String?, onBack: () -> U
         }
     }
     if (switchRoom && invite != null) {
-        androidx.compose.material3.AlertDialog(
+        com.opentune.ui.components.FloatingDialog(
             onDismissRequest = { switchRoom = false },
-            title = { com.opentune.ui.components.FrostBehind(enabled = !com.opentune.data.settings.AppSettings.ui.collectAsState().value.reduceBlur); Text("Join the invited room?") },
+            title = { Text("Join the invited room?") },
             text = { Text("This leaves your current room.") },
             confirmButton = { androidx.compose.material3.TextButton(onClick = {
                 switchRoom = false
@@ -219,65 +219,93 @@ internal fun StartRoom(
             }
         }
         item {
-            Column(Modifier.padding(horizontal = 24.dp)) {
-                Spacer(Modifier.height(28.dp))
-                FieldLabel("Your name")
-                NameField(name, { name = it.take(30) }, enabled = !opening)
-                Spacer(Modifier.height(20.dp))
-                if (invite != null) {
-                    FieldLabel("Room")
-                    Text(
-                        invite.pretty,
-                        Modifier.fillMaxWidth().roomCard(inset = 0.dp).padding(vertical = 18.dp),
-                        style = MaterialTheme.typography.headlineSmall.copy(fontFamily = FontFamily.Monospace, letterSpacing = 3.sp),
-                        fontWeight = FontWeight.SemiBold,
-                        textAlign = TextAlign.Center,
-                    )
-                    Spacer(Modifier.height(16.dp))
-                    Button(onClick = { join() }, enabled = canJoin, modifier = Modifier.fillMaxWidth().height(54.dp)) { Text("Join room") }
-                } else {
-                    StartButton(opening = opening, enabled = name.isNotBlank()) { onStart(name) }
-                    Row(Modifier.padding(vertical = 24.dp), verticalAlignment = Alignment.CenterVertically) {
-                        HorizontalDivider(Modifier.weight(1f), color = MaterialTheme.colorScheme.outlineVariant)
+            val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+            val ctx = androidx.compose.ui.platform.LocalContext.current
+            Column(Modifier.padding(horizontal = 24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                Spacer(Modifier.height(4.dp))
+                Column(Modifier.fillMaxWidth().roomCard(inset = 0.dp).padding(16.dp)) {
+                    FieldLabel("Your name")
+                    NameField(name, { name = it.take(30) }, enabled = !opening)
+                    if (name.isBlank()) {
                         Text(
-                            "or join with a code",
-                            Modifier.padding(horizontal = 12.dp),
-                            style = MaterialTheme.typography.labelLarge,
+                            "Friends will see this name in the room",
+                            Modifier.padding(start = 4.dp, top = 6.dp),
+                            style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                        HorizontalDivider(Modifier.weight(1f), color = MaterialTheme.colorScheme.outlineVariant)
                     }
-                    CodeField(
-                        typed,
-                        onChange = { edit ->
-                            typed = edit.raw
-                            if (edit.rejected) { turnedAway = true; shake++ } else turnedAway = false
-                        },
-                        onGo = { if (canJoin) join() else if (parsed == null) { turnedAway = false; shake++ } },
-                        shake = shake,
-                        enabled = !opening,
-                    )
-                    Text(
-                        when {
-                            turnedAway -> "Room codes never use 0, 1, I or O"
-                            parsed != null && name.isBlank() -> "Add your name above to join"
-                            parsed != null -> com.opentune.i18n.Tr.f("Ready to join {0}", parsed.pretty)
-                            else -> "Type the code, or paste the code or invite link"
-                        },
-                        Modifier.padding(start = 4.dp, top = 8.dp),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = when {
-                            turnedAway -> MaterialTheme.colorScheme.error
-                            parsed != null -> MaterialTheme.colorScheme.primary
-                            else -> MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                    )
-                    Spacer(Modifier.height(16.dp))
-                    FilledTonalButton(onClick = { join() }, enabled = canJoin, modifier = Modifier.fillMaxWidth().height(54.dp)) { Text("Join room") }
                 }
-                Spacer(Modifier.height(28.dp))
+                if (invite != null) {
+                    Column(Modifier.fillMaxWidth().roomCard(inset = 0.dp).padding(16.dp)) {
+                        FieldLabel("Room code")
+                        Text(
+                            invite.pretty,
+                            Modifier.fillMaxWidth().padding(vertical = 10.dp),
+                            style = MaterialTheme.typography.headlineSmall.copy(fontFamily = FontFamily.Monospace, letterSpacing = 3.sp),
+                            fontWeight = FontWeight.SemiBold,
+                            textAlign = TextAlign.Center,
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Button(onClick = { join() }, enabled = canJoin, modifier = Modifier.fillMaxWidth().height(54.dp)) { Text("Join room") }
+                    }
+                } else {
+                    Column(Modifier.fillMaxWidth().roomCard(inset = 0.dp).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("Host a room", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            "Play music together in sync. You'll get a code and invite link to share right away.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        StartButton(opening = opening, enabled = name.isNotBlank()) { onStart(name) }
+                    }
+                    Column(Modifier.fillMaxWidth().roomCard(inset = 0.dp).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Text("Join a friend's room", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                            androidx.compose.material3.TextButton(
+                                onClick = {
+                                    val clip = clipboard.getText()?.text.orEmpty()
+                                    val fromClip = CodeEntry.code(clip)
+                                    if (fromClip != null) {
+                                        typed = fromClip.raw
+                                        turnedAway = false
+                                    } else {
+                                        com.opentune.data.Pills.info("No room code found in clipboard", ctx)
+                                    }
+                                },
+                                enabled = !opening,
+                            ) { Text("Paste") }
+                        }
+                        CodeField(
+                            typed,
+                            onChange = { edit ->
+                                typed = edit.raw
+                                if (edit.rejected) { turnedAway = true; shake++ } else turnedAway = false
+                            },
+                            onGo = { if (canJoin) join() else if (parsed == null) { turnedAway = false; shake++ } },
+                            shake = shake,
+                            enabled = !opening,
+                        )
+                        Text(
+                            when {
+                                turnedAway -> "Room codes never use 0, 1, I or O"
+                                parsed != null && name.isBlank() -> "Add your name above to join"
+                                parsed != null -> com.opentune.i18n.Tr.f("Ready to join {0}", parsed.pretty)
+                                else -> "Type the code, or tap Paste for a code or invite link"
+                            },
+                            Modifier.padding(start = 4.dp),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = when {
+                                turnedAway -> MaterialTheme.colorScheme.error
+                                parsed != null -> MaterialTheme.colorScheme.primary
+                                else -> MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        FilledTonalButton(onClick = { join() }, enabled = canJoin, modifier = Modifier.fillMaxWidth().height(54.dp)) { Text("Join room") }
+                    }
+                }
                 PrivacyNote()
-                Spacer(Modifier.height(32.dp))
+                Spacer(Modifier.height(16.dp))
             }
         }
     }

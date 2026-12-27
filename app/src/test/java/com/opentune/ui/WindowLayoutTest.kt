@@ -32,7 +32,7 @@ class WindowLayoutTest {
         assertEquals(WidthClass.MEDIUM, l.width)
         assertEquals(NavChrome.RAIL, l.nav)
         assertEquals(NowPlaying.BAR, l.nowPlaying)
-        assertEquals(720, l.contentMaxWidthDp)
+        assertNull(l.contentMaxWidthDp)
         assertFalse("a medium window never docks the player", l.sidePlayer)
         assertEquals(NowPlaying.NONE, appLayout(700, 900, hasSong = false).nowPlaying)
     }
@@ -94,7 +94,7 @@ class WindowLayoutTest {
         assertEquals(328, paneWidthFor(900).value.toInt())
         assertEquals(360, paneWidthFor(1100).value.toInt())
         assertEquals(380, paneWidthFor(1280).value.toInt())
-        assertEquals(1040, appLayout(1280, 800, hasSong = true).contentMaxWidthDp)
+        assertNull(appLayout(1280, 800, hasSong = true).contentMaxWidthDp)
     }
 
 }

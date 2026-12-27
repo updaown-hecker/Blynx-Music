@@ -637,6 +637,25 @@ fun AppRoot(vm: PlayerViewModel) {
                     // Painted inside the recorded layer: a see-through backdrop would let
                     // the sharp page show through the glass instead of the blurred copy.
                     .background(MaterialTheme.colorScheme.background)
+                    .then(
+                        if (layout.nav == NavChrome.RAIL) {
+                            val accent = MaterialTheme.colorScheme.primary
+                            val second = MaterialTheme.colorScheme.tertiary
+                            Modifier.background(
+                                androidx.compose.ui.graphics.Brush.radialGradient(
+                                    colors = listOf(accent.copy(alpha = 0.20f), androidx.compose.ui.graphics.Color.Transparent),
+                                    center = androidx.compose.ui.geometry.Offset(60f, 360f),
+                                    radius = 520f,
+                                ),
+                            ).background(
+                                androidx.compose.ui.graphics.Brush.radialGradient(
+                                    colors = listOf(second.copy(alpha = 0.14f), androidx.compose.ui.graphics.Color.Transparent),
+                                    center = androidx.compose.ui.geometry.Offset(80f, 880f),
+                                    radius = 480f,
+                                ),
+                            )
+                        } else Modifier
+                    )
                     .hazeSource(haze)
                     .nestedScroll(chromeScroll),
             ) {

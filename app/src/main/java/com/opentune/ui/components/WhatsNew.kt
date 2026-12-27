@@ -86,6 +86,11 @@ object WhatsNew {
 
     /** Newest first. Built-in fallback when offline before changelog.md is cached. */
     val NOTES: List<Pair<String, List<Note>>> = listOf(
+        "1.2.29" to listOf(
+            Note(Icons.Rounded.FastForward, "Frosted glass & elastic nav bar", "The active tab pill now uses frosted glass with a stretching caterpillar animation when you tap between tabs."),
+            Note(Icons.Rounded.FastForward, "Library playlists grid & edit mode", "Playlists wrap into responsive multi-row grids, use an eye icon to show or hide, and add a pencil edit mode with drag-to-reorder that syncs between Library, Show all, and backups."),
+            Note(Icons.Rounded.FastForward, "Home infinite scroll & tablet glass", "Home loads more shelves as you scroll, Listen Together has clearer Host/Join cards with Paste, and tablets now use full width with a live liquid glass nav rail backdrop."),
+        ),
         "1.2.28" to listOf(
             Note(Icons.Rounded.FastForward, "Polished Google sign-in", "The sign-in screen now matches your app theme, frames the browser cleanly, and shows a native status banner while confirming on another device or returning to YouTube Music."),
         ),
@@ -262,16 +267,30 @@ object WhatsNew {
         return (listOfNotNull(stand) + notes).take(3)
     }
 
-    /** All past updates (no 3-version cap), preferring cached/live Markdown over built-in NOTES. */
+    /**
+     * All past updates (no 3-version cap), merging remote/cached Markdown with built-in [NOTES]
+     * so a stale server changelog can never hide newer notes shipped inside the app.
+     */
     fun allHistory(
         context: Context?,
         version: String,
         changelog: String = "",
         source: List<Pair<String, List<Note>>>? = null,
     ): List<Pair<String, List<Note>>> {
-        val base = source?.takeIf { it.isNotEmpty() }
+        val remote = source?.takeIf { it.isNotEmpty() }
             ?: context?.let(::cachedNotes)?.takeIf { it.isNotEmpty() }
-            ?: NOTES
+        val base = if (remote == null) {
+            NOTES
+        } else {
+            val byVersion = LinkedHashMap<String, List<Note>>()
+            for ((v, notes) in remote) byVersion[v] = notes
+            for ((v, notes) in NOTES) {
+                if (byVersion.keys.none { compare(it, v) == 0 }) byVersion[v] = notes
+            }
+            byVersion.entries
+                .sortedWith { a, b -> compare(b.key, a.key) }
+                .map { it.key to it.value }
+        }
         val hasOwn = base.any { (v, _) -> compare(v, version) == 0 }
         val stand = if (hasOwn) null else fromChangelog(changelog).takeIf { it.isNotEmpty() }?.let { version to it }
         return listOfNotNull(stand) + base

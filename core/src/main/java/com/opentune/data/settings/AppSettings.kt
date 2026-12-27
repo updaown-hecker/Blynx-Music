@@ -426,6 +426,10 @@ data class InterfaceSettings(
     val playlistList: Boolean = false,
     /** Playlists pinned to the top of Library, first pinned first: a local playlist's id, or a YouTube Music browse id. */
     val pinnedPlaylists: List<String> = emptyList(),
+    /** Playlists hidden from the Library grid (toggleable with the eye icon in edit mode / Show all). */
+    val hiddenPlaylists: List<String> = emptyList(),
+    /** Custom playlist order shared by Library and Show all, synced with settings backups. */
+    val playlistOrder: List<String> = emptyList(),
     /** The phone as a TV remote: how far the TV's cursor moves for a finger's move, 0.5 to 2.5 times. */
     val remotePointerSpeed: Float = 1f,
     /** Two fingers drag the page along with them, as on a phone; off, the other way. */

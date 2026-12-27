@@ -827,7 +827,8 @@ private fun DockPill(
                         scaleY = lensScale
                     }
                     .clip(LENS_SHAPE)
-                    .background(Brush.verticalGradient(listOf(ink.lensTop, ink.lensBottom)))
+                    .glass(LENS_SHAPE, tint = ink.lensTop.let { if (it.alpha >= 1f) it.copy(alpha = 0.22f) else it }, touchResponse = false, swell = false)
+                    .background(Brush.verticalGradient(listOf(ink.lensTop.copy(alpha = ink.lensTop.alpha * 0.55f), ink.lensBottom.copy(alpha = ink.lensBottom.alpha * 0.4f))))
                     .border(
                         1.dp,
                         Brush.verticalGradient(listOf(ink.rimTop, ink.rimBottom)),
@@ -1077,9 +1078,9 @@ internal fun dockInk(): DockInk {
     if (refracting && ui.glassStyle == GlassStyle.CRYSTAL) {
         val ink = scheme.onSurface
         return DockInk(
-            on = scheme.onPrimary, off = ink, search = ink,
-            lensTop = scheme.primary, lensBottom = scheme.primary,
-            rimTop = scheme.onPrimary.copy(alpha = 0.26f), rimBottom = Color.Transparent,
+            on = ink, off = ink.copy(alpha = 0.78f), search = ink,
+            lensTop = scheme.primary.copy(alpha = 0.26f), lensBottom = scheme.primary.copy(alpha = 0.14f),
+            rimTop = Color.White.copy(alpha = 0.52f), rimBottom = scheme.primary.copy(alpha = 0.12f),
             film = null,
             shade = androidx.compose.ui.graphics.Shadow(scheme.surface, blurRadius = 6f),
         )
@@ -1288,14 +1289,17 @@ internal fun rememberStretchingLens(
 /** The springs for the lens's leading and trailing edges, for each [DockLens]. */
 internal fun lensSprings(style: DockLens): Pair<SpringSpec<Float>, SpringSpec<Float>> =
     when (style) {
-        DockLens.STRETCH -> spring<Float>(dampingRatio = 1f, stiffness = 520f) to spring(
-            dampingRatio = 1f,
-            stiffness = 170f
+        // Caterpillar / elastic trailing-edge: on a tap, the leading edge shoots
+        // to the destination first while the trailing edge stretches behind and
+        // snaps forward to catch up.
+        DockLens.STRETCH -> spring<Float>(dampingRatio = 0.72f, stiffness = 680f) to spring(
+            dampingRatio = 0.78f,
+            stiffness = 125f
         )
         // Underdamped edges: the front overshoots, the back catches up late and both wobble home.
-        DockLens.JELLY -> spring<Float>(dampingRatio = 0.5f, stiffness = 480f) to spring(
-            dampingRatio = 0.55f,
-            stiffness = 190f
+        DockLens.JELLY -> spring<Float>(dampingRatio = 0.52f, stiffness = 620f) to spring(
+            dampingRatio = 0.58f,
+            stiffness = 115f
         )
         // Both edges on the same spring, so the lens keeps its width.
         DockLens.GLIDE -> spring<Float>(dampingRatio = 0.86f, stiffness = 360f).let { it to it }

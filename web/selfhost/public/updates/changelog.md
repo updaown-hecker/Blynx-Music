@@ -1,5 +1,13 @@
 # Blynx Music Changelog
 
+## 1.2.29
+- **Frosted glass & elastic nav bar indicator**: The active tab pill on both the bottom dock and tablet rail now uses frosted glass, with a caterpillar-style elastic stretch on tap where the leading edge reaches first and the trailing edge catches up.
+- **Library playlists grid, eye visibility & edit mode**: Replaced the single horizontal row with a responsive multi-row grid sized to your screen. Replaced the pin icon with an eye show/hide toggle, and added a pencil edit mode in both Library and Show all with drag-to-reorder and arrow controls that stay in sync across views and settings backups.
+- **Home infinite scroll**: Scrolling to the bottom of Home now keeps loading more shelves seamlessly.
+- **Friendlier Listen Together**: Grouped Host and Join into clearer cards with a one-tap Paste button for invite codes and links.
+- **Tablet polish (Tab S10 FE)**: Pages now use the full tablet width without awkward side margins, and the vertical nav rail sits over an ambient tinted backdrop so the liquid glass effect actually shows through.
+- **UI consistency fixes**: Merged built-in What's New notes with the server changelog so new updates never hide behind a stale server file, enlarged player volume and TV remote dismiss touch targets to 44dp, switched remaining dialogs to `FloatingDialog`, updated `PlaylistLockUi` and `AndroidCloudBackupDialog` to use themed `Text`/`Icon`, replaced deprecated `HelpOutline`, and updated export metadata to `Blynx Music`.
+
 ## 1.2.28
 - **Polished Google sign-in experience**: Synced the sign-in WebView background and Android 13+ dark mode with Blynx Music's theme to avoid white flashes, rounded the browser frame inside the sign-in screen, and added a native status banner while confirming on another device or returning to YouTube Music.
 

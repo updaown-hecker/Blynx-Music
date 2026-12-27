@@ -398,6 +398,20 @@ fun HomeScreen(
                 ids.zip(clean).toMap()
             }
         }
+    val loadingMoreHome by MusicRepository.homeLoadingMore.collectAsState()
+    val hasMoreHome by MusicRepository.homeHasMore.collectAsState()
+    LaunchedEffect(listState, state, hasMoreHome) {
+        if ("recommendations" !in on) return@LaunchedEffect
+        androidx.compose.runtime.snapshotFlow {
+            val info = listState.layoutInfo
+            val last = info.visibleItemsInfo.lastOrNull()?.index ?: -1
+            last to info.totalItemsCount
+        }.collect { (last, total) ->
+            if (total > 0 && last >= total - 3 && state is UiState.Success && hasMoreHome && !loadingMoreHome) {
+                MusicRepository.loadMoreHome()
+            }
+        }
+    }
     com.opentune.ui.components.MarkRefreshBox(
         isRefreshing = refreshing,
         onRefresh = refreshHome,
@@ -552,6 +566,13 @@ fun HomeScreen(
                 is UiState.Loading -> items(3) { ShelfPlaceholder() }
                 is UiState.Error -> item(key = "error") {
                     ErrorState(st.message, onRetry = { loader.reload() }, modifier = Modifier.padding(top = 24.dp))
+                }
+                is UiState.Success -> {
+                    if (loadingMoreHome) item(key = "loading-more") {
+                        Box(Modifier.fillMaxWidth().padding(vertical = 24.dp), contentAlignment = Alignment.Center) {
+                            androidx.compose.material3.CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 2.5.dp)
+                        }
+                    }
                 }
                 else -> Unit
             }

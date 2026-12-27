@@ -86,6 +86,9 @@ object WhatsNew {
 
     /** Newest first. Built-in fallback when offline before changelog.md is cached. */
     val NOTES: List<Pair<String, List<Note>>> = listOf(
+        "1.2.30" to listOf(
+            Note(Icons.Rounded.FastForward, "UI update release", "Frosted glass & elastic nav bar, responsive Library playlist grid with eye toggles and drag edit mode, Home infinite scroll, friendlier Listen Together, and full-width tablet glass."),
+        ),
         "1.2.29" to listOf(
             Note(Icons.Rounded.FastForward, "Frosted glass & elastic nav bar", "The active tab pill now uses frosted glass with a stretching caterpillar animation when you tap between tabs."),
             Note(Icons.Rounded.FastForward, "Library playlists grid & edit mode", "Playlists wrap into responsive multi-row grids, use an eye icon to show or hide, and add a pencil edit mode with drag-to-reorder that syncs between Library, Show all, and backups."),

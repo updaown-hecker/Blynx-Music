@@ -1,0 +1,1 @@
+- UI update release: frosted glass & elastic nav bar, responsive Library playlist grid with eye visibility & edit mode, Home infinite scroll, friendlier Listen Together with Paste, and full-width tablet layout with live liquid glass rail backdrop.

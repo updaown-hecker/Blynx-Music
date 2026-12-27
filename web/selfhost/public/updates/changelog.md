@@ -1,5 +1,8 @@
 # Blynx Music Changelog
 
+## 1.2.30
+- **UI update release**: Republished the full UI polish update (frosted glass & elastic nav bar, responsive Library playlist grid with eye visibility & edit mode, Home infinite scroll, friendlier Listen Together with Paste, full-width tablet layout with live liquid glass rail backdrop, and merged What's New notes) with all CI checks green.
+
 ## 1.2.29
 - **Frosted glass & elastic nav bar indicator**: The active tab pill on both the bottom dock and tablet rail now uses frosted glass, with a caterpillar-style elastic stretch on tap where the leading edge reaches first and the trailing edge catches up.
 - **Library playlists grid, eye visibility & edit mode**: Replaced the single horizontal row with a responsive multi-row grid sized to your screen. Replaced the pin icon with an eye show/hide toggle, and added a pencil edit mode in both Library and Show all with drag-to-reorder and arrow controls that stay in sync across views and settings backups.

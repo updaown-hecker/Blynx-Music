@@ -1,0 +1,1 @@
+- Fixed Google sign-in getting stuck on Google Account settings after confirming on another device: now polls past 5 seconds, detects myaccount.google.com and gds.google.com, and automatically completes the hand-off back to YouTube Music.

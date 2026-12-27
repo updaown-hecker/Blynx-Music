@@ -49,10 +49,13 @@ import androidx.compose.material.icons.rounded.PlayCircle
 
 private const val MUSIC = "https://music.youtube.com"
 private const val DESTROY_AFTER_MS = 1_500L
+private const val POLL_MS = 1_500L
 private const val MUSIC_SIGN_IN_RETURN =
     "https%3A%2F%2Fwww.youtube.com%2Fsignin%3Faction_handle_signin%3Dtrue%26next%3Dhttps%253A%252F%252Fmusic.youtube.com%252F"
 private const val MANUAL_SIGN_IN_URL =
     "https://accounts.google.com/ServiceLogin?ltmpl=music&service=youtube&continue=$MUSIC_SIGN_IN_RETURN"
+private const val PASSIVE_HANDOVER_URL =
+    "https://accounts.google.com/ServiceLogin?ltmpl=music&service=youtube&passive=true&continue=$MUSIC_SIGN_IN_RETURN"
 private const val GOOGLE_ACCOUNT_TYPE = "com.google"
 
 @Composable
@@ -205,36 +208,55 @@ private fun GoogleMusicSignInBrowser(
                     settings.javaScriptEnabled = true
                     settings.domStorageEnabled = true
                     CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
-                    // Some phones are sent back to YouTube's own site (m.youtube.com) rather than
-                    // YouTube Music once signed in, and the screen sat on YouTube's home page. The
-                    // session is the same on any YouTube page: taken from there, and YouTube Music
-                    // opened so its own cookies are set. Checked again for a few seconds, as the
-                    // cookies can arrive just after the page says it has finished.
+                    // Some phones are sent back to YouTube's own site (m.youtube.com) or to Google
+                    // Account settings (myaccount.google.com) after confirming sign-in on another
+                    // device, leaving the browser sitting open. Poll steadily because confirming on
+                    // another device often takes longer than a few seconds, and hand the session
+                    // back to YouTube Music automatically.
                     var sentToMusic = false
+                    var sentToHandover = false
+                    val cookiesCleared = java.util.concurrent.atomic.AtomicBoolean(false)
                     fun check(view: WebView, url: String?) {
                         if (gone.get() || left.get() || finished) return
-                        val page = url?.let(Uri::parse) ?: return
-                        if (page.scheme != "https") return
-                        val host = page.host?.lowercase() ?: return
-                        if (host != "youtube.com" && !host.endsWith(".youtube.com")) return
-                        // The hand-over page from Google, which sets the new session: an older one can still be there.
-                        if (page.path?.startsWith("/signin") == true) return
-                        val cookie = CookieManager.getInstance().getCookie(MUSIC) ?: return
-                        if (!AccountStore.hasSession(cookie)) return
-                        if (host != "music.youtube.com") {
-                            if (!sentToMusic) { sentToMusic = true; view.loadUrl("$MUSIC/") }
-                            return
-                        }
-                        finished = true
-                        CookieManager.getInstance().flush()
-                        // Closed once this callback has returned: leaving from inside it destroyed
-                        // the WebView while it was still running the callback, and on some WebView
-                        // versions that crashed the app outright, signed in or not.
-                        main.post {
-                            leave {
-                                AccountStore.signIn(cookie)
-                                onSignedIn()
+                        val cookie = CookieManager.getInstance().getCookie(MUSIC)
+                        val hasSession = cookie != null && AccountStore.hasSession(cookie)
+                        when (decideGoogleSignInAction(
+                            url = url,
+                            hasMusicSession = hasSession,
+                            cookiesCleared = cookiesCleared.get(),
+                            sentToMusic = sentToMusic,
+                            sentToHandover = sentToHandover,
+                        )) {
+                            GoogleSignInAction.WAIT -> Unit
+                            GoogleSignInAction.OPEN_HANDOVER -> {
+                                sentToHandover = true
+                                view.loadUrl(PASSIVE_HANDOVER_URL)
                             }
+                            GoogleSignInAction.OPEN_MUSIC -> {
+                                sentToMusic = true
+                                view.loadUrl("$MUSIC/")
+                            }
+                            GoogleSignInAction.COMPLETE -> {
+                                finished = true
+                                CookieManager.getInstance().flush()
+                                // Closed once this callback has returned: leaving from inside it destroyed
+                                // the WebView while it was still running the callback, and on some WebView
+                                // versions that crashed the app outright, signed in or not.
+                                val captured = cookie ?: return
+                                main.post {
+                                    leave {
+                                        AccountStore.signIn(captured)
+                                        onSignedIn()
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    val poll = object : Runnable {
+                        override fun run() {
+                            if (gone.get() || left.get() || finished) return
+                            check(this@apply, this@apply.url)
+                            if (!gone.get() && !left.get() && !finished) main.postDelayed(this, POLL_MS)
                         }
                     }
                     webViewClient = object : WebViewClient() {
@@ -246,7 +268,6 @@ private fun GoogleMusicSignInBrowser(
                             if (gone.get()) return
                             loading = false
                             check(view, url)
-                            for (wait in listOf(1_000L, 2_500L, 5_000L)) main.postDelayed({ if (!gone.get()) check(view, view.url) }, wait)
                         }
 
                         // YouTube's pages change address without loading a new page.
@@ -264,7 +285,11 @@ private fun GoogleMusicSignInBrowser(
                         CookieManager.getInstance().removeAllCookies { removed ->
                             done.onReceiveValue(removed)
                             main.post {
-                                if (!gone.get() && !left.get()) loadUrl(signInUrl)
+                                if (!gone.get() && !left.get()) {
+                                    cookiesCleared.set(true)
+                                    loadUrl(signInUrl)
+                                    main.postDelayed(poll, POLL_MS)
+                                }
                             }
                         }
                     }

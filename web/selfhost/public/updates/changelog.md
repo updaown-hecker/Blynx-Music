@@ -1,5 +1,8 @@
 # Blynx Music Changelog
 
+## 1.2.27
+- **Fixed Google sign-in getting stuck on Google Account settings**: After confirming sign-in on another device (Google Prompt / 2-step verification), the sign-in browser now detects when Google lands on `myaccount.google.com` or `gds.google.com`, keeps polling past 5 seconds for delayed approvals, and automatically hands the session back to YouTube Music and closes once signed in.
+
 ## 1.2.26
 - **Hardened against the >24h lag**: App startup no longer decodes Home's kept mixes, learned artist genres, or followed artists on the main thread; Home's feed filtering, arranging, and duplicate removal now run off the main thread; every local Home/mix/daylist/smart-download scan shares one background lane so work that comes due after a day away runs in order instead of fanning out and starving the UI; hidden-word matching no longer recompiles a regex per song; update APK cleanup and cloud-backup scheduling moved off the startup thread.
 

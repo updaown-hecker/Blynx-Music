@@ -86,6 +86,9 @@ object WhatsNew {
 
     /** Newest first. Built-in fallback when offline before changelog.md is cached. */
     val NOTES: List<Pair<String, List<Note>>> = listOf(
+        "1.2.27" to listOf(
+            Note(Icons.Rounded.FastForward, "Fixed Google sign-in getting stuck", "After confirming on another device, the sign-in screen now automatically hands off from Google Account settings back to YouTube Music and closes instead of staying open."),
+        ),
         "1.2.26" to listOf(
             Note(Icons.Rounded.FastForward, "Hardened against the >24h lag", "Startup loads kept mixes, artist genres, and followed artists in the background, Home's feed filtering and arranging run off the main thread, and all local mix/daylist/smart-download scans share one background lane so a day-old refresh can't flood the CPU or freeze the UI."),
         ),

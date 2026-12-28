@@ -1,0 +1,214 @@
+.wrapped-root {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  user-select: none;
+  -webkit-user-select: none;
+  background-color: var(--w-field);
+  color: var(--w-ink);
+  transition: background-color 520ms cubic-bezier(0.2, 0, 0, 1), color 520ms cubic-bezier(0.2, 0, 0, 1);
+  font-family: inherit;
+}
+
+.wrapped-bg {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.wrapped-shape {
+  position: absolute;
+  transition: transform 680ms cubic-bezier(0.2, 0, 0, 1), background-color 520ms ease, border-color 520ms ease;
+  animation: wrapped-drift 16s ease-in-out infinite alternate;
+}
+
+.wrapped-shape-sun {
+  width: 68vmax;
+  height: 68vmax;
+  border-radius: 50%;
+  right: -22vmax;
+  bottom: -24vmax;
+  background: var(--w-shape);
+  opacity: 0.9;
+}
+
+.wrapped-shape-ring {
+  width: 48vmax;
+  height: 48vmax;
+  border-radius: 50%;
+  left: -18vmax;
+  top: -16vmax;
+  border: clamp(22px, 4vw, 52px) solid var(--w-accent);
+  opacity: 0.28;
+  animation-duration: 21s;
+}
+
+.wrapped-shape-arc {
+  width: 56vmax;
+  height: 56vmax;
+  border-radius: 50%;
+  left: 50%;
+  bottom: -34vmax;
+  transform: translateX(-50%);
+  border: clamp(28px, 5vw, 64px) solid var(--w-shape);
+  opacity: 0.35;
+}
+
+.wrapped-shape-stripes {
+  inset: -10%;
+  background-image: repeating-linear-gradient(
+    -24deg,
+    var(--w-shape) 0px,
+    var(--w-shape) 18px,
+    transparent 18px,
+    transparent 58px
+  );
+  opacity: 0.16;
+  animation-duration: 26s;
+}
+
+@keyframes wrapped-drift {
+  0% { transform: translate3d(0, 0, 0) scale(1); }
+  100% { transform: translate3d(-18px, 14px, 0) scale(1.04); }
+}
+
+@keyframes wrapped-rise {
+  0% { opacity: 0; transform: translate3d(0, 22px, 0); }
+  100% { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+
+.wrapped-slide-enter {
+  animation: wrapped-rise 520ms cubic-bezier(0.2, 0, 0, 1) both;
+}
+
+.wrapped-progress-track {
+  flex: 1;
+  height: 3.5px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--w-ink) 26%, transparent);
+  overflow: hidden;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+}
+
+.wrapped-progress-fill {
+  height: 100%;
+  width: 100%;
+  background: var(--w-ink);
+  border-radius: 999px;
+  transform-origin: left center;
+  will-change: transform;
+}
+
+.wrapped-pill {
+  border-radius: 999px;
+  padding: 6px 14px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1;
+  border: 1.5px solid color-mix(in srgb, var(--w-ink) 26%, transparent);
+  background: color-mix(in srgb, var(--w-ink) 8%, transparent);
+  color: var(--w-ink);
+  cursor: pointer;
+  transition: background-color 160ms ease, transform 140ms ease;
+}
+
+.wrapped-pill:hover {
+  background: color-mix(in srgb, var(--w-ink) 16%, transparent);
+}
+
+.wrapped-pill[data-active='true'] {
+  background: var(--w-ink);
+  color: var(--w-field);
+  border-color: var(--w-ink);
+}
+
+.wrapped-icon-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 999px;
+  border: 1.5px solid color-mix(in srgb, var(--w-ink) 24%, transparent);
+  background: color-mix(in srgb, var(--w-field) 42%, transparent);
+  backdrop-filter: blur(8px);
+  color: var(--w-ink);
+  cursor: pointer;
+  transition: background-color 160ms ease, transform 140ms ease;
+}
+
+.wrapped-icon-btn:hover {
+  background: color-mix(in srgb, var(--w-ink) 16%, transparent);
+}
+
+.wrapped-icon-btn:active {
+  transform: scale(0.94);
+}
+
+.wrapped-primary-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border-radius: 999px;
+  padding: 12px 22px;
+  font-size: 14px;
+  font-weight: 700;
+  border: none;
+  background: var(--w-ink);
+  color: var(--w-field);
+  cursor: pointer;
+  transition: transform 150ms ease, opacity 150ms ease;
+}
+
+.wrapped-primary-btn:hover {
+  opacity: 0.92;
+  transform: translateY(-1px);
+}
+
+.wrapped-primary-btn:active {
+  transform: scale(0.97);
+}
+
+.wrapped-secondary-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border-radius: 999px;
+  padding: 11px 20px;
+  font-size: 14px;
+  font-weight: 600;
+  border: 1.5px solid color-mix(in srgb, var(--w-ink) 32%, transparent);
+  background: color-mix(in srgb, var(--w-ink) 8%, transparent);
+  color: var(--w-ink);
+  cursor: pointer;
+  transition: background-color 150ms ease, transform 150ms ease;
+}
+
+.wrapped-secondary-btn:hover {
+  background: color-mix(in srgb, var(--w-ink) 16%, transparent);
+}
+
+.wrapped-card {
+  border-radius: 22px;
+  padding: 16px 18px;
+  background: color-mix(in srgb, var(--w-ink) 9%, transparent);
+  border: 1px solid color-mix(in srgb, var(--w-ink) 14%, transparent);
+  backdrop-filter: blur(8px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wrapped-shape,
+  .wrapped-slide-enter {
+    animation: none !important;
+  }
+  .wrapped-root {
+    transition: none;
+  }
+}

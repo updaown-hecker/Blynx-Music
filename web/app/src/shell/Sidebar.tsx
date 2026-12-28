@@ -1,4 +1,4 @@
-import { ArrowUpRight, ListMusic, PanelLeftClose, PanelLeftOpen, Palette, Settings } from 'lucide-react';
+import { ArrowUpRight, ListMusic, PanelLeftClose, PanelLeftOpen, Palette, Settings, Sparkles } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { MdOutlineExtension } from 'react-icons/md';
 import { SiSpotify } from 'react-icons/si';
@@ -204,6 +204,16 @@ export function Sidebar() {
         </div>
         <div className="ot-side-scroll min-h-0 flex-1 overflow-y-auto pr-3 pl-5 [scrollbar-width:none]">
           <NavList items={PRIMARY} onNavigate={close} />
+          <ul className={list}>
+            <li>
+              <PrefetchNavLink to="/wrapped" className={item} onClick={close} title={tip('Wrapped')}>
+                <span className={icon}>
+                  <Sparkles size={19} strokeWidth={2} />
+                </span>
+                <span className={navLabel}>Wrapped</span>
+              </PrefetchNavLink>
+            </li>
+          </ul>
           {signedIn && <LibraryNav onNavigate={close} />}
           {spotifySignedIn && <SpotifyNav onNavigate={close} />}
         </div>

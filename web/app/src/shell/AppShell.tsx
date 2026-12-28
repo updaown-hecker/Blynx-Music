@@ -4,6 +4,7 @@ import { Toaster } from '@/components/Toast';
 import '@/together/room';
 import { useDiscordPresence } from '@/playback/discordPresence';
 import { startHistoryReporting } from '@/playback/historyReporting';
+import { startWrappedTracking } from '@/wrapped/historyStore';
 import { Outlet, useLocation, useNavigationType } from 'react-router';
 import { PrefetchLink } from '@/components/PrefetchLink';
 import { config } from '@/config';
@@ -123,6 +124,8 @@ export function AppShell() {
   const edge = useScrollEdge();
   // Plays into the account's YouTube Music history (Settings › Share Listening Activity).
   useEffect(() => startHistoryReporting(), []);
+  // Local listening counts for the Wrapped story (stays in this browser).
+  useEffect(() => startWrappedTracking(), []);
   // The sources the owner publishes ("Added by admin"), folded into the listener's list.
   useEffect(() => {
     const refresh = () => { if (document.visibilityState === 'visible') void syncPublished(); };
